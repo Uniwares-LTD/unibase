@@ -20,6 +20,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- Confirmation and info toasts close on their own again. Production CSS minifies
+  `--toast-confirmation-duration: 6000ms` to `6s`, and the timer only read `ms`, so
+  those toasts stayed until dismissed. The timer now accepts `ms` and `s`.
 - Google sign-in with real Firebase now uses the popup on the project's default
   `<projectId>.firebaseapp.com` auth domain in every environment, so deployed hosts no
   longer need a Google OAuth JavaScript origin or redirect URI. Only the Auth Emulator
