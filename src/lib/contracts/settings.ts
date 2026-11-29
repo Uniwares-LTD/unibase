@@ -101,8 +101,8 @@ export const baseSettingsSchema = z
         path: ["runs", "externalMcpMappings"],
       });
     if (
-      new Set(value.runs.builtinToolCredentials.map((m) => m.provider))
-        .size !== value.runs.builtinToolCredentials.length
+      new Set(value.runs.builtinToolCredentials.map((m) => m.provider)).size !==
+      value.runs.builtinToolCredentials.length
     )
       ctx.addIssue({
         code: "custom",

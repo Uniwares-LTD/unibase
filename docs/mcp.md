@@ -393,7 +393,6 @@ result and reject changed payloads. A timeout cannot undo a committed save; call
 retry the same operation key to reconcile it. No arbitrary URL/image fetch or raw
 query endpoint is added.
 
-
 ## Project selection and shared limits
 
 MCP is an optional project module and remains runtime-disabled until configured.
