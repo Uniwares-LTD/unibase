@@ -537,6 +537,12 @@ test("Environment ownership, resumable provider setup, copying and registration 
           bindEnvironmentGraph(bound, binding, db, false, request),
           failure("DIFY_TOOL_CREDENTIAL_REQUIRED"),
         );
+        await assert.rejects(
+          bindEnvironmentGraph(graph, binding, db, true, (async () => {
+            throw new AppError("DIFY_OUTCOME_UNKNOWN", "Retry.", 503);
+          }) as typeof difyJson),
+          failure("DIFY_OUTCOME_UNKNOWN"),
+        );
         listed = [
           { id: randomUUID(), name: "Project staging" },
           { id: randomUUID(), name: "Project staging" },
@@ -664,7 +670,18 @@ test("Environment ownership, resumable provider setup, copying and registration 
                   {
                     id: workflowId,
                     version: "publication",
-                    graph: source.workflow.graph,
+                    // Stored versions keep credential_id; the export omits it.
+                    graph: {
+                      ...source.workflow.graph,
+                      nodes: source.workflow.graph.nodes.map((n) =>
+                        n.data.type === "tool"
+                          ? {
+                              ...n,
+                              data: { ...n.data, credential_id: randomUUID() },
+                            }
+                          : n,
+                      ),
+                    },
                     created_at: 1,
                   },
                 ],

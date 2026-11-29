@@ -469,7 +469,14 @@ async function toolCredentialId(
           { management: true },
         ),
       );
-  } catch {
+  } catch (error) {
+    // Keep retryable transport outcomes; only rejections and bad shapes mean setup is needed.
+    if (
+      error instanceof AppError &&
+      error.code !== "DIFY_REJECTED" &&
+      error.code !== "DIFY_INVALID_RESPONSE"
+    )
+      throw error;
     throw fail(
       "DIFY_TOOL_CREDENTIAL_REQUIRED",
       `The ${pin.provider} tool credentials could not be read. Check the provider is installed in this workspace.`,

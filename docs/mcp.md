@@ -37,15 +37,16 @@ name on that provider. Names are stored; credential values never pass through th
 
 - **Copy and draft binding:** each matching `builtin` tool node gets `credential_id`
   set to the one credential with that name. Dify's export omits `credential_id`, so
-  copies are always rebound.
+  copies are always rebound, including copies of already pinned versions.
 - **Registration:** a matching node with any other `credential_id`, a missing name or a
-  duplicate name blocks registration. Image calls never fall back to the provider's
-  default credential.
+  duplicate name blocks registration, so registered apps never fall back to the
+  provider's default credential. Apps registered before the mapping keep their binding
+  until they are copied or re-registered.
 - **Unset providers:** nodes keep Dify's default credential, as before.
 
 Dify 1.17.1 honours a tool node's `credential_id` at run time. A deleted credential
-makes that tool fail instead of using the default. This pins built-in tools only;
-LLM nodes still use the workspace's model provider credential.
+makes that tool fail instead of using the default. This pins `tool` nodes only; tools
+inside Agent nodes and LLM nodes still use the workspace's default credentials.
 
 `environmentMcpSetups` leases/journals provider setup and retains provider UUIDs to
 detect replacement/collision. App imports retain the creation journal; unknown imports
