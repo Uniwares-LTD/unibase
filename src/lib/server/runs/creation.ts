@@ -39,8 +39,6 @@ type Creation = {
   source?: { appId: string; workflowId: string };
   tagged?: boolean;
 };
-// Journal the irreversible import before sending it. A lost import response must
-// never turn a Retry into a second app. Once appId is known, Retry resumes setup.
 /** Dify's secret-free export drops tool nodes' credential_id; compare versions the same way. */
 function exportedGraph(graph: unknown) {
   const copy = structuredClone(graph) as {
@@ -50,6 +48,8 @@ function exportedGraph(graph: unknown) {
     if (node.data?.type === "tool") delete node.data.credential_id;
   return copy;
 }
+// Journal the irreversible import before sending it. A lost import response must
+// never turn a Retry into a second app. Once appId is known, Retry resumes setup.
 export async function createDifyOrchestrator(
   key: string,
   actor: { uid: string; auth_time: number },
