@@ -19,6 +19,7 @@ import { createDifyOrchestrator } from "../../src/lib/server/runs/creation";
 import { registerDifyOrchestrator } from "../../src/lib/server/runs/registration";
 import { bootstrapSettings } from "../../src/lib/server/settings";
 import { orchestratorTemplate } from "../../src/lib/server/runs/templates";
+import { baseSettingsSchema } from "../../src/lib/contracts/settings";
 import type { difyJson } from "../../src/lib/server/runs/dify-console-client";
 import {
   bindingTestEnvironment,
@@ -452,6 +453,123 @@ test("Environment ownership, resumable provider setup, copying and registration 
         const mapped = await bindEnvironmentGraph(graph, binding, db, true);
         assert.equal(mapped.nodes[0].data.provider_id, "external_staging");
         await bindEnvironmentGraph(mapped, binding, db, false);
+      },
+    );
+    await t.test(
+      "configured built-in tool credentials are pinned at import and enforced at registration",
+      async () => {
+        const db = client.db("tool-credentials");
+        const provider = "langgenius/openai_tool/openai";
+        const pinned = randomUUID();
+        const graph = {
+          nodes: [
+            {
+              id: "image",
+              data: {
+                type: "tool",
+                provider_type: "builtin",
+                provider_id: provider,
+                tool_name: "gpt_image_2_generate",
+              } as Record<string, unknown>,
+            },
+            {
+              id: "clock",
+              data: {
+                type: "tool",
+                provider_type: "builtin",
+                provider_id: "time",
+                tool_name: "current_time",
+              } as Record<string, unknown>,
+            },
+          ],
+        };
+        const paths: string[] = [];
+        let listed = [
+          { id: randomUUID(), name: "shared" },
+          { id: pinned, name: "Project staging" },
+        ];
+        const request = (async (path: string) => {
+          paths.push(path);
+          return listed;
+        }) as typeof difyJson;
+        // Unset: unchanged, no Dify read.
+        const untouched = await bindEnvironmentGraph(
+          graph,
+          binding,
+          db,
+          true,
+          request,
+        );
+        assert.deepEqual(untouched, graph);
+        assert.deepEqual(paths, []);
+        const settings = bootstrapSettings();
+        settings.runs.builtinToolCredentials = [
+          { provider, credential: "Project staging" },
+        ];
+        await db
+          .collection<Document & { _id: string }>("baseSettings")
+          .insertOne({ _id: "base", settings });
+        const before = structuredClone(graph);
+        const bound = await bindEnvironmentGraph(
+          graph,
+          binding,
+          db,
+          true,
+          request,
+        );
+        assert.deepEqual(graph, before);
+        assert.equal(bound.nodes[0].data.credential_id, pinned);
+        assert.equal(bound.nodes[1].data.credential_id, undefined);
+        assert.deepEqual(paths, [
+          `/workspaces/current/tool-provider/builtin/${provider}/credentials`,
+        ]);
+        await bindEnvironmentGraph(bound, binding, db, false, request);
+        await assert.rejects(
+          bindEnvironmentGraph(graph, binding, db, false, request),
+          failure("DIFY_TOOL_CREDENTIAL_MISMATCH"),
+        );
+        await assert.rejects(
+          bindEnvironmentGraph(bound, binding, db, false),
+          failure("DIFY_TOOL_CREDENTIAL_REQUIRED"),
+        );
+        listed = [{ id: randomUUID(), name: "shared" }];
+        await assert.rejects(
+          bindEnvironmentGraph(bound, binding, db, false, request),
+          failure("DIFY_TOOL_CREDENTIAL_REQUIRED"),
+        );
+        listed = [
+          { id: randomUUID(), name: "Project staging" },
+          { id: randomUUID(), name: "Project staging" },
+        ];
+        await assert.rejects(
+          bindEnvironmentGraph(graph, binding, db, true, request),
+          failure("DIFY_TOOL_CREDENTIAL_REQUIRED"),
+        );
+        assert.equal(
+          baseSettingsSchema.safeParse({
+            ...settings,
+            runs: {
+              ...settings.runs,
+              builtinToolCredentials: [
+                { provider, credential: "a" },
+                { provider, credential: "b" },
+              ],
+            },
+          }).success,
+          false,
+        );
+        assert.equal(
+          baseSettingsSchema.safeParse({
+            ...settings,
+            runs: {
+              ...settings.runs,
+              builtinToolCredentials: [
+                { provider: "../apps", credential: "a" },
+              ],
+            },
+          }).success,
+          false,
+        );
       },
     );
     await t.test(

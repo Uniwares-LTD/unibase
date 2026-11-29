@@ -247,6 +247,7 @@ export async function createDifyOrchestrator(
         binding,
         db,
         true,
+        creationRequest,
       )) as typeof dsl.workflow.graph;
       graphHash = fingerprint(z.json().parse(dsl.workflow.graph));
       await checkpoint({ started: true, graphHash });
