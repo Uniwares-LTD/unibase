@@ -291,6 +291,30 @@ test("provider error bodies stay private; retrieval failure never proves failed 
   });
 });
 
+test("Dify errors before a run exist are refusals with private details", async () => {
+  // Dify 1.17 streams pre-run graph validation errors with a null run identity.
+  const refused = {
+    event: "error",
+    workflow_run_id: null,
+    code: "invalid_param",
+    status: 400,
+    message: "1 validation error for IfElseNodeData private-secret",
+  };
+  const provider = createDifyWorkflow(live, live.bindings[0], async () =>
+    sse(refused),
+  );
+  const result = await provider.start(input, async () => {});
+  assert.deepEqual(result, { kind: "rejected", failure: "invalid-request" });
+  assert.ok(!JSON.stringify(result).includes("private-secret"));
+  const late = createDifyWorkflow(live, live.bindings[0], async () =>
+    sse(started, { ...refused, workflow_run_id: runId, task_id: taskId }),
+  );
+  assert.deepEqual(await late.start(input, async () => {}), {
+    kind: "unknown",
+    failure: "unavailable",
+  });
+});
+
 test("failed Dify executions retain a safe diagnosis through streaming and retrieval", async () => {
   const cases = [
     [

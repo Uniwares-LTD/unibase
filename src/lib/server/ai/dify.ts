@@ -312,8 +312,9 @@ export function createDifyWorkflow(
           const envelope = z
             .object({
               event: z.string(),
-              workflow_run_id: id.optional(),
-              task_id: id.optional(),
+              // Dify sends null identities on errors raised before a run exists.
+              workflow_run_id: id.nullish(),
+              task_id: id.nullish(),
               data: z.unknown().optional(),
             })
             .parse(raw);
@@ -345,8 +346,15 @@ export function createDifyWorkflow(
               });
             }
           }
-          if (envelope.event === "error")
-            return { kind: "unknown", failure: "unavailable" };
+          if (envelope.event === "error") {
+            // Before any run identity, Dify's status is a refusal like an HTTP reply.
+            const refused = z
+              .object({ status: z.number().int().min(400).max(599) })
+              .safeParse(raw);
+            return !runId && refused.success
+              ? httpFailure(new Response(null, refused.data), true)
+              : { kind: "unknown", failure: "unavailable" };
+          }
           if (
             nodeObservations &&
             ["node_finished", "node_retry"].includes(envelope.event)
