@@ -50,6 +50,7 @@ export function WorkflowVersionPicker({
     (WorkflowVersions["versions"][number] & { page: number })[]
   >([]);
   const [hasMore, setHasMore] = useState(false);
+  const [draft, setDraft] = useState<WorkflowVersions["draft"]>(null);
   const [selected, setSelected] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -77,7 +78,12 @@ export function WorkflowVersionPicker({
           ...result.versions.map((row) => ({ ...row, page: result.page })),
         ]);
         setHasMore(result.hasMore);
-        if (result.versions.some((row) => row.id === currentWorkflowId))
+        if (result.draft) setDraft(result.draft);
+        // A changed draft wins, so re-registering never silently keeps the
+        // old publication (#21). Otherwise keep the current version.
+        if (!copy && result.draft?.changed.length)
+          setSelected((prior) => prior || "draft");
+        else if (result.versions.some((row) => row.id === currentWorkflowId))
           setSelected((prior) => prior || currentWorkflowId!);
       } catch {
         if (!controller.signal.aborted)
@@ -88,7 +94,7 @@ export function WorkflowVersionPicker({
     }
     void load();
     return () => controller.abort();
-  }, [open, appId, page, currentWorkflowId]);
+  }, [open, appId, page, currentWorkflowId, copy]);
   const chosen = versions.find((row) => row.id === selected);
   return (
     <Dialog
@@ -98,6 +104,7 @@ export function WorkflowVersionPicker({
         if (value) {
           setVersions([]);
           setSelected("");
+          setDraft(null);
           setPage(1);
           setHasMore(false);
           setError("");
@@ -129,7 +136,9 @@ export function WorkflowVersionPicker({
           <SelectContent>
             {!copy && (
               <SelectItem value="draft">
-                Saved draft — publish if changed
+                {draft?.changed.length
+                  ? "Saved draft — changed, will be published"
+                  : "Saved draft — publish if changed"}
               </SelectItem>
             )}
             {versions.map((row) => (
@@ -147,6 +156,15 @@ export function WorkflowVersionPicker({
             ))}
           </SelectContent>
         </Select>
+        {!copy && draft && (
+          <p role="status" className="text-sm">
+            {!draft.published
+              ? "Nothing is published yet. The saved draft will be published."
+              : draft.changed.length
+                ? `The saved draft differs from the published version: ${draft.changed.join(", ")}.`
+                : "The saved draft matches the published version."}
+          </p>
+        )}
         {selected === "draft" && (
           <p className="text-sm text-muted-foreground">
             This publishes the saved Dify draft if it has changed, then
