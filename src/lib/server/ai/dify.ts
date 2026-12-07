@@ -351,10 +351,11 @@ export function createDifyWorkflow(
           }
           if (envelope.event === "error") {
             // Before any run identity, Dify's status is a refusal like an HTTP reply.
+            // An error that names a run is never a refusal: that run must be reconciled.
             const refused = z
               .object({ status: z.number().int().min(400).max(599) })
               .safeParse(raw);
-            return !runId && refused.success
+            return !runId && !envelope.workflow_run_id && refused.success
               ? httpFailure(new Response(null, refused.data), true)
               : { kind: "unknown", failure: "unavailable" };
           }

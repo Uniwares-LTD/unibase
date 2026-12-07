@@ -313,6 +313,14 @@ test("Dify errors before a run exist are refusals with private details", async (
     kind: "unknown",
     failure: "unavailable",
   });
+  // A run ID without a task ID records no identity, but the run still exists.
+  const named = createDifyWorkflow(live, live.bindings[0], async () =>
+    sse({ ...refused, workflow_run_id: runId }),
+  );
+  assert.deepEqual(await named.start(input, async () => {}), {
+    kind: "unknown",
+    failure: "unavailable",
+  });
 });
 
 test("failed Dify executions retain a safe diagnosis through streaming and retrieval", async () => {
