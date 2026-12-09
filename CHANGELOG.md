@@ -36,6 +36,10 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   group, short fields side by side, plus Status and history), AI operations (Needs
   review, Usage) and Personas (a table of personas, plus Model settings). Fields and
   actions are unchanged.
+- **Administration pages link to each other**: the Overview opens the Payments tab and
+  the error list directly, a user's page links to their charges and admin history, and
+  Commerce rows link to the account. Diagnostic access is its own settings tab. The
+  Overview no longer repeats the side menu.
 - **Commerce entries** are a table (Entry, Summary, Details, Actions) instead of cards.
   Reports uses the same tab style as the other pages, and Users shows the account
   status as a badge. Actions are unchanged.

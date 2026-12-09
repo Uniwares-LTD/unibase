@@ -238,8 +238,10 @@ export function SettingsField({
 }
 export function BaseSettingsEditor({
   initial,
+  diagnostics,
 }: {
   initial: Awaited<ReturnType<typeof settingsView>>;
+  diagnostics?: React.ReactNode;
 }) {
   const [settings, setSettings] = useState(initial.settings);
   const [baseline, setBaseline] = useState(initial.settings);
@@ -293,20 +295,26 @@ export function BaseSettingsEditor({
         }}
       >
         <div className="flex flex-wrap gap-2">
-          {[...groups, "status"].map((key) => (
-            <Button
-              key={key}
-              type="button"
-              size="sm"
-              variant={key === group ? "default" : "outline"}
-              aria-pressed={key === group}
-              onClick={() => setGroup(key)}
-            >
-              {key === "status" ? "Status and history" : adminFieldLabel(key)}
-            </Button>
-          ))}
+          {[...groups, "status", ...(diagnostics ? ["diagnostics"] : [])].map(
+            (key) => (
+              <Button
+                key={key}
+                type="button"
+                size="sm"
+                variant={key === group ? "default" : "outline"}
+                aria-pressed={key === group}
+                onClick={() => setGroup(key)}
+              >
+                {key === "status"
+                  ? "Status and history"
+                  : key === "diagnostics"
+                    ? "Diagnostic access"
+                    : adminFieldLabel(key)}
+              </Button>
+            ),
+          )}
         </div>
-        {group !== "status" && (
+        {group !== "status" && group !== "diagnostics" && (
           <SettingsField
             key={group}
             name={group}
@@ -316,15 +324,19 @@ export function BaseSettingsEditor({
             }
           />
         )}
-        <FieldLabel htmlFor="settings-reason">
-          Change reason (optional)
-        </FieldLabel>
-        <Input
-          id="settings-reason"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-        <SubmitButton pending={busy}>Save settings</SubmitButton>
+        {group !== "diagnostics" && (
+          <>
+            <FieldLabel htmlFor="settings-reason">
+              Change reason (optional)
+            </FieldLabel>
+            <Input
+              id="settings-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+            <SubmitButton pending={busy}>Save settings</SubmitButton>
+          </>
+        )}
       </form>
       {message && (
         <TransientNotice
@@ -333,6 +345,7 @@ export function BaseSettingsEditor({
           title={message.text}
         />
       )}
+      {group === "diagnostics" && diagnostics}
       {group === "status" && (
         <>
           <Card>

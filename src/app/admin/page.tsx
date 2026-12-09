@@ -3,14 +3,13 @@ import { getFormatter } from "next-intl/server";
 import { PageHeader } from "@/components/page-patterns";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
+import { CircleAlert, CircleCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { adminPageSession } from "@/lib/server/admin-view";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { administratorDashboard } from "@/lib/server/reports";
 import { operationsSummary } from "@/lib/server/operations";
-import { adminSectionGroups } from "./sections";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: "Administration" };
@@ -30,7 +29,6 @@ export default async function AdminPage() {
     administratorDashboard(),
     operationsSummary(),
   ]);
-  const groups = adminSectionGroups();
   const count = (value: number) => format.number(value);
   const errors =
     typeof metrics.runtimeErrors === "number" ? metrics.runtimeErrors : 0;
@@ -72,7 +70,7 @@ export default async function AdminPage() {
             level: "watch" as const,
             title: `${count(operations.paymentPending)} payment ${operations.paymentPending === 1 ? "notice is" : "notices are"} waiting`,
             detail: "The payment worker has not handled them yet.",
-            href: "/admin/operations" as const,
+            href: "/admin/operations?tab=payments" as const,
             action: "Open Operations",
           },
         ]
@@ -83,7 +81,7 @@ export default async function AdminPage() {
             level: "watch" as const,
             title: `${count(errors)} ${errors === 1 ? "error" : "errors"} recorded in the last 24 hours`,
             detail: "Read them to see whether people were affected.",
-            href: "/admin/reports" as const,
+            href: "/admin/reports?severity=error" as const,
             action: "Open Reports",
           },
         ]
@@ -141,7 +139,7 @@ export default async function AdminPage() {
       <div className="page-stack">
         <PageHeader
           title="Overview"
-          description="What is working, what needs you, and every administrator page."
+          description="What is working and what needs you."
         />
 
         <section
@@ -268,42 +266,6 @@ export default async function AdminPage() {
             Profiles count accounts that have signed in at least once. Error
             totals include stored events only.
           </p>
-        </section>
-
-        <section aria-labelledby="admin-pages">
-          <h2 id="admin-pages" className="mb-2 text-base font-semibold">
-            All administrator pages
-          </h2>
-          <Card className="py-2">
-            <CardContent className="px-2">
-              <ul className="divide-y">
-                {groups.flatMap(({ group, sections }) =>
-                  sections.map(({ href, label, description }) => (
-                    <li key={href}>
-                      <Link
-                        href={href}
-                        className="group flex items-center gap-4 rounded-md px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
-                      >
-                        <span className="w-24 shrink-0 text-sm text-muted-foreground max-sm:hidden">
-                          {group}
-                        </span>
-                        <span className="w-44 shrink-0 font-medium max-sm:w-auto">
-                          {label}
-                        </span>
-                        <span className="min-w-0 flex-1 text-sm text-muted-foreground max-sm:hidden">
-                          {description}
-                        </span>
-                        <ArrowRight
-                          aria-hidden="true"
-                          className="ms-auto size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
-                        />
-                      </Link>
-                    </li>
-                  )),
-                )}
-              </ul>
-            </CardContent>
-          </Card>
         </section>
       </div>
     </PageMessages>

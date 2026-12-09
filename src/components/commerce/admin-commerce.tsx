@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { api, ApiError } from "@/lib/client/api";
@@ -20,7 +21,13 @@ import { useLeaveGuard } from "@/components/leave-guard";
 import type { SaveResult } from "@/lib/design-helpers";
 type View = Awaited<ReturnType<typeof commerceAdminView>>;
 const responseSchema = z.record(z.string(), z.unknown());
-export function AdminCommerce({ initial }: { initial: View }) {
+export function AdminCommerce({
+  initial,
+  initialUid = "",
+}: {
+  initial: View;
+  initialUid?: string;
+}) {
   const [view, setView] = useState(initial);
   const [definition, setDefinition] = useState<unknown>(null);
   const draftForm = useRef<HTMLFormElement>(null);
@@ -36,7 +43,7 @@ export function AdminCommerce({ initial }: { initial: View }) {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [uid, setUid] = useState("");
+  const [uid, setUid] = useState(initialUid);
   const [refund, setRefund] = useState<{
     chargeId: string;
     uid: string;
@@ -241,7 +248,13 @@ export function AdminCommerce({ initial }: { initial: View }) {
                     </p>
                     {row.uid !== undefined && (
                       <p className="break-all">
-                        Account: <bdi>{String(row.uid)}</bdi>
+                        Account:{" "}
+                        <Link
+                          className="underline"
+                          href={`/admin/users/${encodeURIComponent(String(row.uid))}`}
+                        >
+                          <bdi>{String(row.uid)}</bdi>
+                        </Link>
                       </p>
                     )}
                   </TableCell>
