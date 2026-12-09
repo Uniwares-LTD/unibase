@@ -96,14 +96,13 @@ export function CompletionEditor({
           )}
         </div>
         <p className="text-sm text-muted-foreground">
-          Configure the model and shared instructions used by every persona.
+          The model and shared instructions for every persona.
         </p>
       </CardHeader>
       <CardContent>
         {!initial.connectionReady && (
           <p className="mb-4 text-sm text-muted-foreground">
-            Set the server completion environment variables to enable a
-            connection.
+            Needs the completion variables on the server.
           </p>
         )}
         <form
@@ -233,8 +232,7 @@ export function CompletionEditor({
               </Button>
             </Field>
             <p className="text-sm text-muted-foreground">
-              Shared settings apply to future Runs. Each persona supplies its
-              own role instructions.
+              Applies to future Runs.
             </p>
             <Field className="space-y-2">
               <FieldLabel htmlFor={`${prefix}-reason`}>
