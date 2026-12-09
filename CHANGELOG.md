@@ -36,6 +36,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   group, short fields side by side, plus Status and history), AI operations (Needs
   review, Usage) and Personas (a table of personas, plus Model settings). Fields and
   actions are unchanged.
+- **Commerce entries** are a table (Entry, Summary, Details, Actions) instead of cards.
+  Reports uses the same tab style as the other pages, and Users shows the account
+  status as a badge. Actions are unchanged.
 - **Orchestrators** are a table (Workflow, Status, IDs, Actions) instead of one card
   per workflow; every badge, ID and action is unchanged.
 - **Orchestrator rows** show status and environment first, the Dify app,
