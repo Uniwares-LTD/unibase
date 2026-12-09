@@ -25,6 +25,10 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   `System`); a section without a known group appears under "More". Derived projects
   may set `group` on their admin sections; nothing else changes. The overview page
   shows the same groups as cards.
+- **Orchestrator rows** show status and environment first, the Dify app,
+  orchestrator and version IDs with copy buttons, and other Dify apps folded under
+  one heading. Disable and Unregister now ask for confirmation and say what stops
+  working. No data change.
 
 - Page renders that the browser cancels ("The destination stream closed early.") are
   now logged as `request-cancelled` with status 499 and `warn` severity, not as
