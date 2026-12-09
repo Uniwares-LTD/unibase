@@ -5,6 +5,7 @@ import {
   difyWorkflowVersions,
   selectedWorkflowVersion,
 } from "../../src/lib/server/runs/workflow-versions";
+import { newerPublication } from "../../src/lib/contracts/workflow-versions";
 import { managementCommandSchema } from "../../src/lib/contracts/orchestrator-management";
 import type { difyJson } from "../../src/lib/server/runs/dify-console-client";
 
@@ -203,4 +204,20 @@ test("Management selections allow only an app, UUID and bounded page; legacy reg
       }).success,
       false,
     );
+});
+
+test("A newer publication made in Dify is offered before the registered one", () => {
+  const row = (id: string, createdAt: number) => ({
+    id,
+    name: "",
+    version: "v",
+    number: null,
+    createdAt,
+  });
+  const [old, fresh] = [randomUUID(), randomUUID()];
+  const versions = [row(old, 1), row(fresh, 2)];
+  assert.equal(newerPublication({ versions, page: 1 }, old), fresh);
+  assert.equal(newerPublication({ versions, page: 1 }, fresh), "");
+  assert.equal(newerPublication({ versions, page: 2 }, old), "");
+  assert.equal(newerPublication({ versions, page: 1 }), "");
 });

@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from "react";
 import { useFormatter } from "next-intl";
 import { api } from "@/lib/client/api";
 import {
+  newerPublication,
   workflowVersionsSchema,
   type WorkflowVersionSelection,
   type WorkflowVersions,
@@ -52,6 +53,7 @@ export function WorkflowVersionPicker({
   const [hasMore, setHasMore] = useState(false);
   const [draft, setDraft] = useState<WorkflowVersions["draft"]>(null);
   const [selected, setSelected] = useState("");
+  const [newerId, setNewerId] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -80,9 +82,13 @@ export function WorkflowVersionPicker({
         setHasMore(result.hasMore);
         if (result.draft) setDraft(result.draft);
         // A changed draft wins, so re-registering never silently keeps the
-        // old publication (Uniwares-LTD/unitale#21). Otherwise keep the current version.
+        // old publication (Uniwares-LTD/unitale#21). A newer publication made in
+        // Dify comes next. Otherwise keep the current version.
+        const newer = copy ? "" : newerPublication(result, currentWorkflowId);
+        if (result.page === 1) setNewerId(newer);
         if (!copy && result.draft?.changed.length)
           setSelected((prior) => prior || "draft");
+        else if (newer) setSelected((prior) => prior || newer);
         else if (result.versions.some((row) => row.id === currentWorkflowId))
           setSelected((prior) => prior || currentWorkflowId!);
       } catch {
@@ -105,6 +111,7 @@ export function WorkflowVersionPicker({
           setVersions([]);
           setSelected("");
           setDraft(null);
+          setNewerId("");
           setPage(1);
           setHasMore(false);
           setError("");
@@ -165,6 +172,12 @@ export function WorkflowVersionPicker({
                 : draft.changed.length
                   ? `The saved draft differs from the published version: ${draft.changed.join(", ")}.`
                   : "The saved draft matches the published version."}
+          </p>
+        )}
+        {newerId && !draft?.changed.length && (
+          <p role="status" className="text-sm">
+            A newer version is published in Dify than the one registered here,
+            so it is selected.
           </p>
         )}
         {selected === "draft" && (

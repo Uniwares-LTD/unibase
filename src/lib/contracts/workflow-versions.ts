@@ -43,3 +43,19 @@ export const workflowVersionsSchema = z.object({
     .optional(),
 });
 export type WorkflowVersions = z.infer<typeof workflowVersionsSchema>;
+
+// The newest publication on the first page when it is not the registered one,
+// so a version published directly in Dify is offered first. Empty otherwise.
+export function newerPublication(
+  result: Pick<WorkflowVersions, "versions" | "page">,
+  currentWorkflowId?: string,
+) {
+  if (result.page !== 1 || !currentWorkflowId) return "";
+  const newest = result.versions.reduce<
+    WorkflowVersions["versions"][number] | undefined
+  >(
+    (top, row) => (!top || row.createdAt > top.createdAt ? row : top),
+    undefined,
+  );
+  return newest && newest.id !== currentWorkflowId ? newest.id : "";
+}

@@ -27,8 +27,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   (Uniwares-LTD/unitale#52). Only part names reach the browser, never values. The
   version list makes one extra read of the current publication when its page holds
   the draft. If that read fails, the list still loads with the old default and says
-  the draft was not compared. The
-  comparison reads the raw draft before environment binding, so a draft that was never
+  the draft was not compared. When there is no changed draft but Dify holds a
+  newer publication than the registered one, that publication is preselected and
+  the dialog says so. The comparison reads the raw draft before environment binding, so a draft that was never
   bound can show "graph" as changed when registration would publish nothing; the cost
   is only the preselected choice. Dify masks secret environment variable values, so a
   changed secret may not show as changed. No configuration or data change.
