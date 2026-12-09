@@ -31,6 +31,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   `System`); a section without a known group appears under "More". Derived projects
   may set `group` on their admin sections; nothing else changes. The overview page
   shows the same groups as cards.
+- **Orchestrators** are a table (Workflow, Status, IDs, Actions) instead of one card
+  per workflow; every badge, ID and action is unchanged.
 - **Orchestrator rows** show status and environment first, the Dify app,
   orchestrator and version IDs with copy buttons, and other Dify apps folded under
   one heading. Disable and Unregister now ask for confirmation and say what stops

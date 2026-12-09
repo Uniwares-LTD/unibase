@@ -11,6 +11,14 @@ import { api, ApiError } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { ChevronDown } from "lucide-react";
 import {
   DropdownMenu,
@@ -486,64 +494,68 @@ export function OrchestratorEditor({
     app.status === "unavailable" && !app.available
       ? "Delete registration"
       : "Unregister";
-  // Rows sit under an h3 ("In use here") or under the accordion's h2 trigger.
-  const row = (app: z.infer<typeof appSchema>, Heading: "h3" | "h4" = "h4") => (
-    <Card key={app.id}>
-      <CardContent className="flex flex-col gap-4 pt-4 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Heading className="break-words font-semibold">{app.name}</Heading>
-            <StatusBadge tone={statusTone[app.status]}>
-              {statusLabel[app.status]}
-            </StatusBadge>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Badge variant={app.owned ? "secondary" : "outline"}>
-              {app.environment === "local"
-                ? "Local"
-                : app.environment === "staging"
-                  ? "Staging"
-                  : app.environment === "production"
-                    ? "Production"
-                    : "Unmanaged"}
+  // One table row per Dify app: what it is, its state, its IDs, its actions.
+  const row = (app: z.infer<typeof appSchema>) => (
+    <TableRow key={app.id} className="align-top">
+      <TableHead
+        scope="row"
+        className="h-auto py-3 align-top whitespace-normal"
+      >
+        <span className="block break-words font-semibold text-foreground">
+          {app.name}
+        </span>
+        {app.description && (
+          <span className="mt-1 block break-words text-sm font-normal text-muted-foreground">
+            {app.description}
+          </span>
+        )}
+      </TableHead>
+      <TableCell className="py-3 align-top whitespace-normal">
+        <div className="flex flex-wrap gap-2">
+          <StatusBadge tone={statusTone[app.status]}>
+            {statusLabel[app.status]}
+          </StatusBadge>
+          <Badge variant={app.owned ? "secondary" : "outline"}>
+            {app.environment === "local"
+              ? "Local"
+              : app.environment === "staging"
+                ? "Staging"
+                : app.environment === "production"
+                  ? "Production"
+                  : "Unmanaged"}
+          </Badge>
+          {app.connection && (
+            <Badge variant="outline">
+              <bdi>{app.connection}</bdi> ·{" "}
+              {app.status === "ready"
+                ? "MCP verified"
+                : "MCP verification required"}
             </Badge>
-            {app.connection && (
-              <Badge variant="outline">
-                <bdi>{app.connection}</bdi> ·{" "}
-                {app.status === "ready"
-                  ? "MCP verified"
-                  : "MCP verification required"}
-              </Badge>
-            )}
-          </div>
-          {app.description && (
-            <p className="break-words text-sm text-muted-foreground">
-              {app.description}
-            </p>
           )}
-          {app.status === "registering" && (
-            <p role="status" className="text-sm">
-              {app.stage ?? "Preparing workflow"}...
-            </p>
-          )}
-          {["failed", "disabled", "unavailable"].includes(app.status) &&
-            app.message && <p className="break-words text-sm">{app.message}</p>}
-          <div className="space-y-1">
-            <CopyId label="Dify app ID" value={app.id} />
-            {app.orchestratorId && (
-              <CopyId label="Orchestrator ID" value={app.orchestratorId} />
-            )}
-            {app.workflowId && (
-              <CopyId label="Registered version" value={app.workflowId} />
-            )}
-            {app.source && (
-              <CopyId
-                label="Copied from version"
-                value={app.source.workflowId}
-              />
-            )}
-          </div>
         </div>
+        {app.status === "registering" && (
+          <p role="status" className="mt-2 text-sm">
+            {app.stage ?? "Preparing workflow"}...
+          </p>
+        )}
+        {["failed", "disabled", "unavailable"].includes(app.status) &&
+          app.message && (
+            <p className="mt-2 break-words text-sm">{app.message}</p>
+          )}
+      </TableCell>
+      <TableCell className="space-y-1 py-3 align-top whitespace-normal">
+        <CopyId label="Dify app ID" value={app.id} />
+        {app.orchestratorId && (
+          <CopyId label="Orchestrator ID" value={app.orchestratorId} />
+        )}
+        {app.workflowId && (
+          <CopyId label="Registered version" value={app.workflowId} />
+        )}
+        {app.source && (
+          <CopyId label="Copied from version" value={app.source.workflowId} />
+        )}
+      </TableCell>
+      <TableCell className="py-3 align-top whitespace-normal">
         <div className="flex flex-wrap gap-2">
           <WorkflowVersionPicker
             copy={!app.owned}
@@ -605,8 +617,29 @@ export function OrchestratorEditor({
             </>
           )}
         </div>
-      </CardContent>
-    </Card>
+      </TableCell>
+    </TableRow>
+  );
+  const table = (rows: z.infer<typeof appSchema>[]) => (
+    <div className="rounded-xl border bg-card">
+      <Table className="min-w-[56rem]">
+        <TableHeader>
+          <TableRow>
+            <TableHead scope="col" className="w-[28%]">
+              Workflow
+            </TableHead>
+            <TableHead scope="col" className="w-[22%]">
+              Status
+            </TableHead>
+            <TableHead scope="col" className="w-[28%]">
+              IDs
+            </TableHead>
+            <TableHead scope="col">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{rows.map((app) => row(app))}</TableBody>
+      </Table>
+    </div>
   );
   return (
     <section className="space-y-4" aria-labelledby="dify-apps-heading">
@@ -671,7 +704,7 @@ export function OrchestratorEditor({
             In use here{" "}
             <span className="text-muted-foreground">({inUse.length})</span>
           </h3>
-          {inUse.map((app) => row(app))}
+          {table(inUse)}
         </div>
       )}
       {available.length > 0 && (
@@ -688,7 +721,7 @@ export function OrchestratorEditor({
               Other Dify apps ({available.length}): not registered here
             </AccordionTrigger>
             <AccordionContent className="space-y-3">
-              {available.map((app) => row(app, "h3"))}
+              {table(available)}
             </AccordionContent>
           </AccordionItem>
         </Accordion>
