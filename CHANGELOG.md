@@ -20,6 +20,12 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Administration menu** is grouped: Overview, Commerce, People, AI, System and More.
+  `ExtensionAdminSection` takes an optional `group` (`Commerce`, `People`, `AI`,
+  `System`); a section without a known group appears under "More". Derived projects
+  may set `group` on their admin sections; nothing else changes. The overview page
+  shows the same groups as cards.
+
 - Page renders that the browser cancels ("The destination stream closed early.") are
   now logged as `request-cancelled` with status 499 and `warn` severity, not as
   `server-error` with status 500. They stay visible in runtime logs but no longer

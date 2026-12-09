@@ -66,7 +66,7 @@ export default async function AdminAiPage({
       <div className="page-stack">
         <PageHeader
           title="AI operations"
-          description="Resolve uncertain executions and inspect provider usage independently of application credits."
+          description="Resolve uncertain executions and check provider usage."
           actions={
             <Button variant="outline" asChild>
               <Link href="/admin/operations">

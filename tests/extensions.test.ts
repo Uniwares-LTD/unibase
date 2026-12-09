@@ -4,6 +4,7 @@ import {
   defineExtension,
   extensionAdminSections,
   extensionLinks,
+  groupAdminSections,
   isFocusedPath,
   validateExtensions,
 } from "../src/lib/extensions";
@@ -146,4 +147,21 @@ test("focused routes stay inside the extension's own pages", () => {
   assert.equal(isFocusedPath(extensions, "/notes/writer"), false);
   assert.equal(isFocusedPath(extensions, "/notes"), false);
   assert.equal(isFocusedPath([notes], "/notes/write"), false);
+});
+
+test("admin sections keep group order and fall back to More", () => {
+  const groups = groupAdminSections([
+    { href: "/admin/extra" },
+    { href: "/admin/odd", group: "Unitale" },
+    { href: "/admin/runs", group: "AI" },
+    { href: "/admin/shop", group: "Commerce" },
+  ]);
+  assert.deepEqual(
+    groups.map(({ group, sections }) => [group, sections.map((s) => s.href)]),
+    [
+      ["Commerce", ["/admin/shop"]],
+      ["AI", ["/admin/runs"]],
+      ["More", ["/admin/extra", "/admin/odd"]],
+    ],
+  );
 });

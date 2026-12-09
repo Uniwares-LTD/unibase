@@ -49,7 +49,7 @@ export default async function OperationsPage() {
       <div className="page-stack">
         <PageHeader
           title="Operations"
-          description="Worker health, payment recovery and content cleanup. Changes require administrator access."
+          description="Worker health, payment recovery and content cleanup."
           actions={
             moduleEnabled("runs") && (
               <Button variant="outline" asChild>
