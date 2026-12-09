@@ -92,10 +92,11 @@ export async function difyWorkflowVersions(
 ) {
   const result = await workflowPage(appId, page, request);
   // The comparison only guides the default choice. If Dify's publication can't
-  // be read, the version list still loads and the picker keeps its old default.
+  // be read, the version list still loads, the picker keeps its old default and
+  // says the draft was not compared.
   const draft = result.draft
     ? await draftDifference(appId.toLowerCase(), result.draft, request).catch(
-        () => null,
+        () => ({ published: false, changed: [], failed: true as const }),
       )
     : null;
   return workflowVersionsSchema.parse({

@@ -36,6 +36,8 @@ export const workflowVersionsSchema = z.object({
     .object({
       published: z.boolean(),
       changed: z.array(z.enum(draftParts)).max(draftParts.length),
+      // Set when Dify's publication could not be read, so nothing was compared.
+      failed: z.literal(true).optional(),
     })
     .nullable()
     .optional(),

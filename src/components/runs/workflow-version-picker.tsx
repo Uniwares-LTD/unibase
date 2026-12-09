@@ -80,7 +80,7 @@ export function WorkflowVersionPicker({
         setHasMore(result.hasMore);
         if (result.draft) setDraft(result.draft);
         // A changed draft wins, so re-registering never silently keeps the
-        // old publication (#21). Otherwise keep the current version.
+        // old publication (Uniwares-LTD/unitale#21). Otherwise keep the current version.
         if (!copy && result.draft?.changed.length)
           setSelected((prior) => prior || "draft");
         else if (result.versions.some((row) => row.id === currentWorkflowId))
@@ -158,11 +158,13 @@ export function WorkflowVersionPicker({
         </Select>
         {!copy && draft && (
           <p role="status" className="text-sm">
-            {!draft.published
-              ? "Nothing is published yet. The saved draft will be published."
-              : draft.changed.length
-                ? `The saved draft differs from the published version: ${draft.changed.join(", ")}.`
-                : "The saved draft matches the published version."}
+            {draft.failed
+              ? "Could not compare the saved draft with the published version. Check the draft in Dify before re-registering."
+              : !draft.published
+                ? "Nothing is published yet. The saved draft will be published."
+                : draft.changed.length
+                  ? `The saved draft differs from the published version: ${draft.changed.join(", ")}.`
+                  : "The saved draft matches the published version."}
           </p>
         )}
         {selected === "draft" && (

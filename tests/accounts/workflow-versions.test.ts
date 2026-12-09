@@ -146,7 +146,11 @@ test("The draft comparison names changed parts and never blocks the list", async
     async () => ({}),
   ]) {
     const result = await list([draftRow, row], publish).run();
-    assert.equal(result.draft, null);
+    assert.deepEqual(result.draft, {
+      published: false,
+      changed: [],
+      failed: true,
+    });
     assert.equal(result.versions.length, 1);
   }
 });
