@@ -100,8 +100,7 @@ export default async function AdminAiPage({
               Executions needing review
             </h2>
             <p className="text-sm text-muted-foreground">
-              Oldest first, 25 per page. Resolving requires administrator
-              access.
+              Oldest first, 25 per page.
             </p>
           </div>
           {!jobs.length && (
