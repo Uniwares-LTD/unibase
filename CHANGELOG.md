@@ -30,6 +30,7 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   one heading. Disable and Unregister now ask for confirmation and say what stops
   working. JSON list fields in application settings explain what to enter. No data
   change.
+
 - **Admin layout fixes**, on admin pages only (a `data-admin` marker on the admin
   layout): empty messages inside a panel are a line of text, not another box; glass
   tables get card-width edge padding on wide screens; cards inside folds keep their
