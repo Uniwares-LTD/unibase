@@ -287,7 +287,8 @@ export function PersonaEditor({ initial }: { initial: View }) {
                 )}
               </div>
             </CardHeader>
-            <CardContent className="space-y-4">
+            {/* Fills the card so every card's button sits on the same line. */}
+            <CardContent className="flex flex-1 flex-col gap-4">
               {row.description && (
                 <p className="text-sm text-muted-foreground break-words">
                   {row.description}
@@ -304,7 +305,9 @@ export function PersonaEditor({ initial }: { initial: View }) {
                   " per attempt · Revision " +
                   row.revision}
               </p>
-              <PersonaDialog row={row} saved={saved} />
+              <div className="mt-auto">
+                <PersonaDialog row={row} saved={saved} />
+              </div>
             </CardContent>
           </Card>
         ))}

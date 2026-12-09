@@ -86,11 +86,8 @@ export function CompletionEditor({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Persona completion</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          Configure the model and shared instructions used by every persona.
-        </p>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle>Persona completion</CardTitle>
           <Badge variant={ready ? "default" : "secondary"}>
             {ready ? "Ready" : "Not ready"}
           </Badge>
@@ -98,6 +95,9 @@ export function CompletionEditor({
             <Badge variant="outline">Connection configured</Badge>
           )}
         </div>
+        <p className="text-sm text-muted-foreground">
+          Configure the model and shared instructions used by every persona.
+        </p>
       </CardHeader>
       <CardContent>
         {!initial.connectionReady && (
@@ -220,6 +220,8 @@ export function CompletionEditor({
               <Button
                 type="button"
                 variant="outline"
+                size="sm"
+                className="w-fit!"
                 onClick={() =>
                   setSettings({
                     ...settings,

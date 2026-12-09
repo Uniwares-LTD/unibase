@@ -20,7 +20,7 @@ export default async function AdminLayout({
     else groups.push({ group: "System", items: [design] });
   }
   return (
-    <div className="space-y-8">
+    <div data-admin className="space-y-8">
       <AdminNav
         label="Administrator navigation"
         overview={{ href: "/admin", label: "Overview" }}
