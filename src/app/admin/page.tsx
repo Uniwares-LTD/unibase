@@ -17,7 +17,7 @@ export default async function AdminPage() {
   await adminPageSession();
   const format = await getFormatter();
   const metrics = await administratorDashboard();
-  const groups = await adminSectionGroups();
+  const groups = adminSectionGroups();
   return (
     <PageMessages path="/admin">
       <div className="page-stack">

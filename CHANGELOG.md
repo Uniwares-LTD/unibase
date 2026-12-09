@@ -20,7 +20,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
-- **Administration menu** is grouped: Overview, Commerce, People, AI, System and More.
+- **Administration menu** is a side menu: on `/admin` the application side menu shows
+  the administrator pages in their groups (Overview, Commerce, People, AI, System and
+  More) with a link back to the application.
   `ExtensionAdminSection` takes an optional `group` (`Commerce`, `People`, `AI`,
   `System`); a section without a known group appears under "More". Derived projects
   may set `group` on their admin sections; nothing else changes. The overview page

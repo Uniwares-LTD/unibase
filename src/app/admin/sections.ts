@@ -5,9 +5,10 @@ import {
   type ExtensionAdminSection,
 } from "@/lib/extensions";
 
-// One ordered list feeds the administrator navigation and the overview cards.
+// One ordered list feeds the administrator side menu and the overview cards.
+// Browser-safe: the shell reads it to draw the menu.
 // Project extensions append their sections after the core entries.
-export async function adminSections() {
+export function adminSections() {
   const sections: ExtensionAdminSection[] = [
     {
       href: "/admin/commerce",
@@ -81,6 +82,6 @@ export async function adminSections() {
 
 // The same sections grouped for the menu and the overview, in group order.
 // Empty groups are left out.
-export async function adminSectionGroups() {
-  return groupAdminSections(await adminSections());
+export function adminSectionGroups() {
+  return groupAdminSections(adminSections());
 }
