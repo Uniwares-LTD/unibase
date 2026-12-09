@@ -110,7 +110,7 @@ export default async function AdminPage() {
     },
     {
       label: "AI jobs",
-      value: `${count(operations.queued)} waiting`,
+      value: `${count(operations.queued)} in progress`,
       detail:
         operations.unresolved > 0
           ? `${count(operations.unresolved)} need a decision.`

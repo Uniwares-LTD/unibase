@@ -256,7 +256,15 @@ export function BaseSettingsEditor({
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   async function save(): Promise<SaveResult> {
-    if (busy || !formRef.current?.checkValidity()) return "failed";
+    if (busy) return "failed";
+    const invalid = formRef.current?.querySelector(":invalid");
+    if (invalid) {
+      // Show the tab that holds the bad field instead of failing silently.
+      const owner = invalid.closest("[data-group]")?.getAttribute("data-group");
+      if (owner) setGroup(owner);
+      requestAnimationFrame(() => formRef.current?.reportValidity());
+      return "failed";
+    }
     setBusy(true);
     setMessage(null);
     try {
@@ -289,6 +297,8 @@ export function BaseSettingsEditor({
       <form
         ref={formRef}
         className="space-y-5"
+        // save() checks validity itself, so a bad field on a hidden tab is shown.
+        noValidate
         onSubmit={(event) => {
           event.preventDefault();
           void save();
@@ -314,16 +324,21 @@ export function BaseSettingsEditor({
             ),
           )}
         </div>
-        {group !== "status" && group !== "diagnostics" && (
-          <SettingsField
-            key={group}
-            name={group}
-            value={(settings as Record<string, Json>)[group]}
-            onChange={(value) =>
-              setSettings({ ...settings, [group]: value } as typeof settings)
-            }
-          />
-        )}
+        {groups.map((key) => (
+          // Every group stays mounted so a half-typed list survives a tab switch.
+          <div key={key} data-group={key} hidden={key !== group}>
+            <SettingsField
+              name={key}
+              value={(settings as Record<string, Json>)[key]}
+              onChange={(value) =>
+                setSettings(
+                  (current) =>
+                    ({ ...current, [key]: value }) as typeof settings,
+                )
+              }
+            />
+          </div>
+        ))}
         {group !== "diagnostics" && (
           <>
             <FieldLabel htmlFor="settings-reason">
