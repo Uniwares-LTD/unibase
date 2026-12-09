@@ -583,7 +583,7 @@ export function OrchestratorEditor({
                   variant="outline"
                   disabled={creating || !!changing || !!active}
                   title={`Disable ${app.name}?`}
-                  description="New Runs can no longer use this orchestrator, and anything built on it, such as a policy or package, stops working until you enable it again. Runs already started keep going."
+                  description="New Runs can no longer use this orchestrator, and anything built on it stops working until you enable it again. Runs already started keep going."
                   onConfirm={() => void change("disable", app.orchestratorId!)}
                 />
               )}
@@ -597,8 +597,8 @@ export function OrchestratorEditor({
                 title={`${remove(app)}: ${app.name}?`}
                 description={
                   remove(app) === "Delete registration"
-                    ? "The Dify app is no longer available, so this removes only this application's record. Run history is kept. Anything built on it, such as a policy or package, stops working."
-                    : "This application stops using it, and anything built on it, such as a policy or package, stops working. The Dify app and Run history are kept, and you can register it again."
+                    ? "The Dify app is no longer available, so this removes only this application's record. Run history is kept. Anything built on it stops working."
+                    : "This application stops using it, and anything built on it stops working. The Dify app and Run history are kept, and you can register it again."
                 }
                 onConfirm={() => void change("unregister", app.orchestratorId!)}
               />

@@ -114,7 +114,9 @@ export function SettingsField({
         >
           {invalid
             ? "Enter a valid JSON list."
-            : "Credit pack definitions: ID, label, credits, and optional payment product references."}
+            : name === "packs"
+              ? "Credit pack definitions: ID, label, credits, and optional payment product references."
+              : "A JSON list. Leave [] for none."}
         </p>
       </Field>
     );
