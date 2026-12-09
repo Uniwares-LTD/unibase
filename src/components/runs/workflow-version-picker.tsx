@@ -177,7 +177,7 @@ export function WorkflowVersionPicker({
         {newerId && !draft?.changed.length && (
           <p role="status" className="text-sm">
             A newer version is published in Dify than the one registered here,
-            so it is selected.
+            so it is selected by default.
           </p>
         )}
         {selected === "draft" && (
