@@ -298,7 +298,7 @@ export function PersonaEditor({ initial }: { initial: View }) {
       </div>
       {tab === "personas" && rows.length > 0 && (
         <div className="rounded-xl border bg-card">
-          <Table className="min-w-[48rem]">
+          <Table className="min-w-[56rem]">
             <TableHeader>
               <TableRow>
                 <TableHead scope="col" className="w-[24%]">
@@ -356,7 +356,7 @@ export function PersonaEditor({ initial }: { initial: View }) {
                       {row.instructions}
                     </p>
                   </TableCell>
-                  <TableCell className="py-3 align-top text-sm whitespace-normal text-muted-foreground">
+                  <TableCell className="min-w-40 py-3 align-top text-sm whitespace-normal text-muted-foreground">
                     {"Up to " +
                       (row.maxCalls === 1
                         ? formatAdminNumber(row.maxCalls) + " answer"
