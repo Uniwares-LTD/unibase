@@ -3,46 +3,261 @@ import { getFormatter } from "next-intl/server";
 import { PageHeader } from "@/components/page-patterns";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { adminPageSession } from "@/lib/server/admin-view";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { administratorDashboard } from "@/lib/server/reports";
+import { operationsSummary } from "@/lib/server/operations";
 import { adminSectionGroups } from "./sections";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: "Administration" };
 }
+
+type Level = "urgent" | "watch";
+const levelBadge: Record<Level | "good", string> = {
+  urgent: "bg-destructive/10 text-destructive dark:bg-destructive/20",
+  watch: "bg-warning text-warning-foreground",
+  good: "bg-success text-success-foreground",
+};
+
 export default async function AdminPage() {
   await adminPageSession();
   const format = await getFormatter();
-  const metrics = await administratorDashboard();
+  const [metrics, operations] = await Promise.all([
+    administratorDashboard(),
+    operationsSummary(),
+  ]);
   const groups = adminSectionGroups();
+  const count = (value: number) => format.number(value);
+  const errors =
+    typeof metrics.runtimeErrors === "number" ? metrics.runtimeErrors : 0;
+  const workers = operations.workers.filter(({ enabled }) => enabled);
+  const silent = workers.filter(({ healthy }) => !healthy);
+
+  // Biggest first. Each line says what is wrong and where to fix it.
+  const attention: {
+    level: Level;
+    title: string;
+    detail: string;
+    href: `/admin/${string}`;
+    action: string;
+  }[] = [
+    ...silent.map(({ kind }) => ({
+      level: "urgent" as const,
+      title: `The ${kind === "ai" ? "AI" : "payment"} worker is not reporting`,
+      detail:
+        kind === "ai"
+          ? "AI jobs wait until it is running again."
+          : "Payments are not processed until it is running again.",
+      href: "/admin/operations" as const,
+      action: "Open Operations",
+    })),
+    ...(operations.unresolved > 0
+      ? [
+          {
+            level: "urgent" as const,
+            title: `${count(operations.unresolved)} AI ${operations.unresolved === 1 ? "job needs" : "jobs need"} a decision`,
+            detail: "They stopped part way and wait for an administrator.",
+            href: "/admin/ai" as const,
+            action: "Open AI operations",
+          },
+        ]
+      : []),
+    ...(operations.paymentPending > 0
+      ? [
+          {
+            level: "watch" as const,
+            title: `${count(operations.paymentPending)} payment ${operations.paymentPending === 1 ? "notice is" : "notices are"} waiting`,
+            detail: "The payment worker has not handled them yet.",
+            href: "/admin/operations" as const,
+            action: "Open Operations",
+          },
+        ]
+      : []),
+    ...(errors > 0
+      ? [
+          {
+            level: "watch" as const,
+            title: `${count(errors)} ${errors === 1 ? "error" : "errors"} recorded in the last 24 hours`,
+            detail: "Read them to see whether people were affected.",
+            href: "/admin/reports" as const,
+            action: "Open Reports",
+          },
+        ]
+      : []),
+  ];
+  const urgent = attention.some(({ level }) => level === "urgent");
+  const state: Level | "good" =
+    attention.length === 0 ? "good" : urgent ? "urgent" : "watch";
+
+  const tiles: {
+    label: string;
+    value: string;
+    detail: string;
+    state: Level | "good";
+    badge: string;
+  }[] = [
+    {
+      label: "Background workers",
+      value: `${workers.length - silent.length} of ${workers.length} reporting`,
+      detail:
+        silent.length === 0
+          ? "Every enabled worker checked in."
+          : "A worker that is silent does no work.",
+      state: silent.length === 0 ? "good" : "urgent",
+      badge: silent.length === 0 ? "Good" : "Check",
+    },
+    {
+      label: "AI jobs",
+      value: `${count(operations.queued)} waiting`,
+      detail:
+        operations.unresolved > 0
+          ? `${count(operations.unresolved)} need a decision.`
+          : "None need a decision.",
+      state: operations.unresolved > 0 ? "urgent" : "good",
+      badge: operations.unresolved > 0 ? "Check" : "Good",
+    },
+    {
+      label: "Payments",
+      value: `${count(operations.paymentPending)} waiting`,
+      detail: "Payment notices not handled yet.",
+      state: operations.paymentPending > 0 ? "watch" : "good",
+      badge: operations.paymentPending > 0 ? "Watch" : "Good",
+    },
+    {
+      label: "Errors · 24h",
+      value: count(errors),
+      detail: "Stored application errors.",
+      state: errors > 0 ? "watch" : "good",
+      badge: errors > 0 ? "Watch" : "Good",
+    },
+  ];
+
   return (
     <PageMessages path="/admin">
       <div className="page-stack">
         <PageHeader
           title="Overview"
-          description="Account access, credits and operational reports."
+          description="What is working, what needs you, and every administrator page."
         />
+
+        <section
+          aria-labelledby="admin-status"
+          className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+        >
+          <Card className="justify-center">
+            <CardContent className="flex items-center gap-4">
+              <span
+                className={cn(
+                  "flex size-14 shrink-0 items-center justify-center rounded-full",
+                  levelBadge[state],
+                )}
+              >
+                {state === "good" ? (
+                  <CircleCheck aria-hidden="true" className="size-7" />
+                ) : (
+                  <CircleAlert aria-hidden="true" className="size-7" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <h2 id="admin-status" className="text-2xl font-semibold">
+                  {attention.length === 0
+                    ? "Everything is working"
+                    : `${count(attention.length)} ${attention.length === 1 ? "thing needs" : "things need"} attention`}
+                </h2>
+                <p className="text-muted-foreground">
+                  {attention.length === 0
+                    ? "Workers, jobs and payments all look healthy."
+                    : "The list shows the biggest problem first."}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="gap-3">
+            <CardHeader>
+              <CardTitle>
+                <h2 className="text-base font-semibold">Needs attention</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {attention.length === 0 ? (
+                <p className="text-muted-foreground">
+                  Nothing right now. Problems appear here, biggest first.
+                </p>
+              ) : (
+                <ul className="divide-y">
+                  {attention.map(({ level, title, detail, href, action }) => (
+                    <li
+                      key={title}
+                      className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0"
+                    >
+                      <Badge className={cn("w-16", levelBadge[level])}>
+                        {level === "urgent" ? "Urgent" : "Watch"}
+                      </Badge>
+                      <span className="min-w-0 flex-1 basis-56">
+                        <span className="block font-semibold">{title}</span>
+                        <span className="block text-sm text-muted-foreground">
+                          {detail}
+                        </span>
+                      </span>
+                      <Link
+                        href={href}
+                        className="text-sm font-medium text-primary underline-offset-4 hover:underline"
+                      >
+                        {action}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </section>
+
+        <section aria-labelledby="admin-health">
+          <h2 id="admin-health" className="sr-only">
+            Health
+          </h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {tiles.map(({ label, value, detail, state: tile, badge }) => (
+              <Card key={label} className="gap-1 py-4">
+                <CardContent>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm text-muted-foreground">
+                      {label}
+                    </span>
+                    <Badge className={levelBadge[tile]}>{badge}</Badge>
+                  </div>
+                  <p className="mt-1 text-2xl font-semibold tabular-nums">
+                    {value}
+                  </p>
+                  <p className="text-sm text-muted-foreground">{detail}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </section>
+
         <section aria-labelledby="admin-metrics">
-          <h2 id="admin-metrics" className="sr-only">
-            Overview
+          <h2 id="admin-metrics" className="mb-2 text-base font-semibold">
+            Accounts and changes
           </h2>
           <Card className="py-4">
             <CardContent>
-              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                 {[
                   ["Application profiles", metrics.profiles],
                   ["Active admins", metrics.admins],
                   ["Suspended accounts", metrics.suspended],
-                  ["Recorded errors · 24h", metrics.runtimeErrors],
                   ["Audited changes · 24h", metrics.auditedChanges],
-                ].map(([label, count]) => (
+                ].map(([label, value]) => (
                   <div key={label} className="min-w-0">
                     <dt className="text-sm text-muted-foreground">{label}</dt>
                     <dd className="break-all text-2xl tabular-nums">
-                      {typeof count === "number" ? format.number(count) : count}
+                      {typeof value === "number" ? format.number(value) : value}
                     </dd>
                   </div>
                 ))}
@@ -54,49 +269,42 @@ export default async function AdminPage() {
             totals include stored events only.
           </p>
         </section>
-        {/* One card per group; every page is one click away. */}
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {groups.map(({ group, sections }) => (
-            <Card key={group} className="gap-2 py-4">
-              <CardHeader>
-                <CardTitle>
-                  <h2 className="text-base font-semibold">{group}</h2>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="px-2">
-                <ul className="space-y-0.5">
-                  {sections.map(({ href, label, description }) => (
+
+        <section aria-labelledby="admin-pages">
+          <h2 id="admin-pages" className="mb-2 text-base font-semibold">
+            All administrator pages
+          </h2>
+          <Card className="py-2">
+            <CardContent className="px-2">
+              <ul className="divide-y">
+                {groups.flatMap(({ group, sections }) =>
+                  sections.map(({ href, label, description }) => (
                     <li key={href}>
                       <Link
                         href={href}
-                        className="group flex items-start gap-2 rounded-md px-2 py-1.5 outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                        className="group flex items-center gap-4 rounded-md px-2 py-2.5 outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50"
                       >
-                        <span className="min-w-0 flex-1">
-                          {/* A one-page group is already named by its heading. */}
-                          <span
-                            className={cn(
-                              "block font-medium",
-                              label === group && "sr-only",
-                            )}
-                          >
-                            {label}
-                          </span>
-                          <span className="block text-sm text-muted-foreground">
-                            {description}
-                          </span>
+                        <span className="w-24 shrink-0 text-sm text-muted-foreground max-sm:hidden">
+                          {group}
+                        </span>
+                        <span className="w-44 shrink-0 font-medium max-sm:w-auto">
+                          {label}
+                        </span>
+                        <span className="min-w-0 flex-1 text-sm text-muted-foreground max-sm:hidden">
+                          {description}
                         </span>
                         <ArrowRight
                           aria-hidden="true"
-                          className="mt-1 size-4 shrink-0 text-muted-foreground group-hover:text-foreground rtl:rotate-180"
+                          className="ms-auto size-4 shrink-0 text-muted-foreground group-hover:text-foreground"
                         />
                       </Link>
                     </li>
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+                  )),
+                )}
+              </ul>
+            </CardContent>
+          </Card>
+        </section>
       </div>
     </PageMessages>
   );

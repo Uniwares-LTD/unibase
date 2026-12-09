@@ -19,6 +19,7 @@ import {
   Menu,
   Palette,
   Settings2,
+  ShieldCheck,
   ShoppingCart,
   Sparkles,
   UserRound,
@@ -252,10 +253,12 @@ function AdminNavigation({ onNavigate }: { onNavigate?: () => void }) {
 function Navigation({
   label,
   signedIn,
+  isAdmin,
   onNavigate,
 }: {
   label: string;
   signedIn: boolean;
+  isAdmin: boolean;
   onNavigate?: () => void;
 }) {
   const routes = useRoutes(signedIn);
@@ -273,6 +276,18 @@ function Navigation({
           onNavigate={onNavigate}
         />
       ))}
+      {/* Administrators reach their pages from here and from the account menu. */}
+      {isAdmin && (
+        <div className="mt-4 border-t pt-4">
+          <NavigationLink
+            href="/admin"
+            label="Administration"
+            Icon={ShieldCheck}
+            current={false}
+            onNavigate={onNavigate}
+          />
+        </div>
+      )}
     </nav>
   );
 }
@@ -280,11 +295,13 @@ function Navigation({
 export function AppShell({
   appName,
   signedIn,
+  isAdmin = false,
   children,
   accountMenu,
 }: {
   appName: string;
   signedIn: boolean;
+  isAdmin?: boolean;
   children: React.ReactNode;
   accountMenu: React.ReactNode;
 }) {
@@ -361,7 +378,11 @@ export function AppShell({
             ? "Administration"
             : translate("m478e47e459be")}
         </p>
-        <Navigation label={translate("meb355944b92d")} signedIn={signedIn} />
+        <Navigation
+          label={translate("meb355944b92d")}
+          signedIn={signedIn}
+          isAdmin={isAdmin}
+        />
       </aside>
       <div className="md:ps-64">
         <header className="shell-surface flex h-20 items-center justify-between gap-4 border-b bg-background px-5 sm:px-8 lg:px-12">
@@ -391,6 +412,7 @@ export function AppShell({
                 <Navigation
                   label={translate("m806f228ffbd4")}
                   signedIn={signedIn}
+                  isAdmin={isAdmin}
                   onNavigate={() => setMobileOpen(false)}
                 />
               </SheetContent>

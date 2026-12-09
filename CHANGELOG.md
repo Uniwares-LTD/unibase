@@ -22,7 +22,11 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 - **Administration menu** is a side menu: on `/admin` the application side menu shows
   the administrator pages in their groups (Overview, Commerce, People, AI, System and
-  More) with a link back to the application.
+  More) with a link back to the application. Administrators also get an
+  "Administration" link at the foot of the application side menu.
+- **Administration overview** opens with a status headline, a "needs attention" list
+  (biggest first) and health tiles for workers, AI jobs, payments and errors, from data
+  the application already records. The page links become one list.
   `ExtensionAdminSection` takes an optional `group` (`Commerce`, `People`, `AI`,
   `System`); a section without a known group appears under "More". Derived projects
   may set `group` on their admin sections; nothing else changes. The overview page
