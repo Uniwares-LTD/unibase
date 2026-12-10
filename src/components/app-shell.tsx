@@ -263,7 +263,10 @@ function Navigation({
 }) {
   const routes = useRoutes(signedIn);
   const pathname = usePathname();
-  if (isAdminPath(pathname)) return <AdminNavigation onNavigate={onNavigate} />;
+  // Only a verified administrator sees the admin menu; anyone else gets the
+  // public menu around the admin 404.
+  if (isAdmin && isAdminPath(pathname))
+    return <AdminNavigation onNavigate={onNavigate} />;
   return (
     <nav aria-label={label} className="space-y-1.5">
       {routes.map(({ href, label: routeLabel, Icon }) => (
@@ -374,7 +377,7 @@ export function AppShell({
       <aside className="shell-surface fixed inset-y-0 start-0 hidden w-64 flex-col overflow-y-auto border-e bg-sidebar p-6 text-sidebar-foreground md:flex">
         <Brand name={appName} />
         <p className="mt-12 mb-4 px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-          {isAdminPath(pathname)
+          {isAdmin && isAdminPath(pathname)
             ? "Administration"
             : translate("m478e47e459be")}
         </p>
