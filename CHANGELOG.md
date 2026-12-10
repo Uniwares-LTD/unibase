@@ -20,6 +20,20 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Re-register** now preselects "Saved draft" when the saved Dify draft differs from
+  the current publication, and says which parts differ (graph, features, environment
+  variables or conversation variables). Before, it preselected the current version, so
+  a changed draft could be skipped and the old publication registered again
+  (Uniwares-LTD/unitale#52). Only part names reach the browser, never values. The
+  version list makes one extra read of the current publication when its page holds
+  the draft. If that read fails, the list still loads with the old default and says
+  the draft was not compared. When there is no changed draft but Dify holds a
+  newer publication than the registered one, that publication is preselected and
+  the dialog says so. The comparison reads the raw draft before environment binding, so a draft that was never
+  bound can show "graph" as changed when registration would publish nothing; the cost
+  is only the preselected choice. Dify masks secret environment variable values, so a
+  changed secret may not show as changed. No configuration or data change.
+
 - A Dify workflow that refuses a start before any run exists (for example an invalid
   published graph) now fails the job as a refusal (`invalid-request` for a 400), like the
   same HTTP reply. Before, Dify's `null` run ID broke the stream reader, so the job showed
