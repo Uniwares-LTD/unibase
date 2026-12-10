@@ -28,8 +28,9 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(self.config, original)
         self.assertEqual(result['runtime']['MCP_CLIENTS_JSON'], original['runtime']['MCP_CLIENTS_JSON'])
 
-    def test_any_environment_may_turn_diagnostics_on(self):
-        # The flag is image-owned and opt-in per environment, production included.
+    def test_interpreter_checks_only_the_diagnostics_value(self):
+        # The shared interpreter no longer decides by environment. In this template
+        # release_settings and the runtime still keep diagnostics off in production.
         production = json.loads((ROOT / 'deploy/environments/production.json').read_text())
         for value in ('true', 'false'):
             production['runtime']['DIAGNOSTICS_ENABLED'] = value
