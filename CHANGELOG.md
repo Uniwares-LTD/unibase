@@ -28,6 +28,10 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   dependency). Number boxes refuse values outside the allowed range before saving,
   refused text boxes say what is allowed, and an emptied number is refused instead
   of saved as 0.
+- **Commerce administration**: catalog and provider forms use readable labels with
+  units and a one-sentence help per field; amounts show their major-unit value and
+  Unix times their UTC date beside the stored number. Refunding credits asks for
+  confirmation, and each listed record shows its key values above the raw record.
 - **Administration menu** is a side menu: on `/admin` the application side menu shows
   the administrator pages in their groups (Overview, Commerce, People, AI, System and
   More) with a link back to the application. Administrators also get an

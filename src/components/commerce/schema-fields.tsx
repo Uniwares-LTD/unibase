@@ -1,9 +1,18 @@
 "use client";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { DateLabel } from "@/components/localized-value";
+import { HelpTip } from "@/components/runs/admin-editors";
+import {
+  codeNameLabel,
+  commerceFieldHelp,
+  commerceFieldLabel,
+  formatMinorUnits,
+  unixSecondsToIso,
+} from "@/lib/admin-labels";
 export type FormSchema = {
   type?: string;
   title?: string;
@@ -46,22 +55,57 @@ export function initialValue(schema: FormSchema): unknown {
     );
   return "";
 }
-const labelText = (value: string) =>
-  value.replace(/([A-Z])/g, " $1").replace(/^./, (x) => x.toUpperCase());
+// Read-only text beside a raw stored number; the stored value never changes.
+function companion(key: string, object: Record<string, unknown>) {
+  if (key === "amountMinor")
+    return formatMinorUnits(object[key], object.currency);
+  if (key === "expiresAt") {
+    const iso = unixSecondsToIso(object[key]);
+    return (
+      iso && (
+        <>
+          <DateLabel value={iso} utc /> UTC
+        </>
+      )
+    );
+  }
+}
 export function SchemaFields({
   schema,
   value,
   onChange,
   label,
+  title,
+  note,
+  describe = true,
   disabled = false,
 }: {
   schema: FormSchema;
   value: unknown;
   onChange: (value: unknown) => void;
+  /** Property name; looked up in the commerce label and help maps. */
   label: string;
+  /** Visible text that replaces the label lookup (array items). */
+  title?: string;
+  /** Read-only companion shown under the input, e.g. the major-unit amount. */
+  note?: ReactNode;
+  /** False for extension product fields, whose names the maps do not describe. */
+  describe?: boolean;
   disabled?: boolean;
 }) {
   const id = useId();
+  const noteId = `${id}-note`;
+  const text =
+    title ?? (describe ? commerceFieldLabel(label) : codeNameLabel(label));
+  const help =
+    title === undefined && describe ? commerceFieldHelp(label) : undefined;
+  const helpTip = help && <HelpTip label={text}>{help}</HelpTip>;
+  const noteText = note && (
+    <p id={noteId} className="text-sm text-muted-foreground">
+      = {note}
+    </p>
+  );
+  const child = { describe, disabled };
   const choices = schema.oneOf ?? schema.anyOf;
   if (choices) {
     const selected = Math.max(
@@ -77,10 +121,11 @@ export function SchemaFields({
                 typeof value === "object"),
       ),
     );
+    // Help is shown once, by the chosen variant below.
     return (
       <fieldset disabled={disabled} className="space-y-3 rounded-lg border p-3">
-        <legend className="px-1 text-sm font-medium">{labelText(label)}</legend>
-        <FieldLabel htmlFor={id}>Variant</FieldLabel>
+        <legend className="px-1 text-sm font-medium">{text}</legend>
+        <FieldLabel htmlFor={id}>Kind</FieldLabel>
         <select
           id={id}
           className="h-10 w-full rounded-md border bg-background px-3"
@@ -105,16 +150,21 @@ export function SchemaFields({
           value={value}
           onChange={onChange}
           label={label}
-          disabled={disabled}
+          title={title}
+          note={note}
+          {...child}
         />
       </fieldset>
     );
   }
   if (schema.const !== undefined || schema.type === "null")
     return (
-      <p className="text-sm text-muted-foreground">
-        {labelText(label)}: {String(schema.const ?? "None")}
-      </p>
+      <div className="flex items-center gap-1 text-sm text-muted-foreground">
+        <p>
+          {text}: {String(schema.const ?? "None")}
+        </p>
+        {helpTip}
+      </div>
     );
   if (schema.type === "object" && schema.properties) {
     const object =
@@ -126,14 +176,18 @@ export function SchemaFields({
         disabled={disabled}
         className="grid gap-3 rounded-lg border p-3"
       >
-        <legend className="px-1 text-sm font-medium">{labelText(label)}</legend>
-        {Object.entries(schema.properties).map(([key, child]) => (
+        <legend className="flex items-center gap-1 px-1 text-sm font-medium">
+          {text}
+          {helpTip}
+        </legend>
+        {Object.entries(schema.properties).map(([key, item]) => (
           <SchemaFields
             key={key}
-            schema={child}
+            schema={item}
             value={object[key]}
             label={key}
-            disabled={disabled}
+            note={describe ? companion(key, object) : undefined}
+            {...child}
             onChange={(next) => onChange({ ...object, [key]: next })}
           />
         ))}
@@ -144,14 +198,18 @@ export function SchemaFields({
     const items = Array.isArray(value) ? value : [];
     return (
       <fieldset disabled={disabled} className="space-y-3 rounded-lg border p-3">
-        <legend className="px-1 text-sm font-medium">{labelText(label)}</legend>
+        <legend className="flex items-center gap-1 px-1 text-sm font-medium">
+          {text}
+          {helpTip}
+        </legend>
         {items.map((item, index) => (
           <div className="space-y-2" key={index}>
             <SchemaFields
               schema={schema.items!}
               value={item}
-              label={`${label} ${index + 1}`}
-              disabled={disabled}
+              label={label}
+              title={`${text} ${index + 1}`}
+              {...child}
               onChange={(next) =>
                 onChange(items.map((old, i) => (i === index ? next : old)))
               }
@@ -170,15 +228,24 @@ export function SchemaFields({
           variant="outline"
           onClick={() => onChange([...items, initialValue(schema.items!)])}
         >
-          Add {labelText(label)}
+          Add {text}
         </Button>
       </fieldset>
     );
   }
+  const labelRow = (suffix = "") => (
+    <div className="flex items-center gap-1">
+      <FieldLabel htmlFor={id}>
+        {text}
+        {suffix}
+      </FieldLabel>
+      {helpTip}
+    </div>
+  );
   if (!schema.type || schema.type === "object" || schema.$ref)
     return (
       <div className="space-y-2">
-        <FieldLabel htmlFor={id}>{labelText(label)} (JSON)</FieldLabel>
+        {labelRow(" (JSON)")}
         <Textarea
           id={id}
           disabled={disabled}
@@ -199,7 +266,7 @@ export function SchemaFields({
   if (schema.enum)
     return (
       <div className="space-y-2">
-        <FieldLabel htmlFor={id}>{labelText(label)}</FieldLabel>
+        {labelRow()}
         <select
           id={id}
           disabled={disabled}
@@ -217,23 +284,27 @@ export function SchemaFields({
     );
   if (schema.type === "boolean")
     return (
-      <FieldLabel className="flex items-center gap-2" htmlFor={id}>
-        <input
-          id={id}
-          type="checkbox"
-          disabled={disabled}
-          checked={value === true}
-          onChange={(e) => onChange(e.target.checked)}
-        />
-        {labelText(label)}
-      </FieldLabel>
+      <div className="flex items-center gap-1">
+        <FieldLabel className="flex items-center gap-2" htmlFor={id}>
+          <input
+            id={id}
+            type="checkbox"
+            disabled={disabled}
+            checked={value === true}
+            onChange={(e) => onChange(e.target.checked)}
+          />
+          {text}
+        </FieldLabel>
+        {helpTip}
+      </div>
     );
   return (
     <div className="space-y-2">
-      <FieldLabel htmlFor={id}>{labelText(label)}</FieldLabel>
+      {labelRow()}
       <Input
         id={id}
         disabled={disabled}
+        aria-describedby={noteText ? noteId : undefined}
         type={["integer", "number"].includes(schema.type) ? "number" : "text"}
         min={
           schema.minimum ??
@@ -257,6 +328,7 @@ export function SchemaFields({
           )
         }
       />
+      {noteText}
     </div>
   );
 }
