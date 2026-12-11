@@ -28,6 +28,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   dependency). Number boxes refuse values outside the allowed range before saving,
   refused text boxes say what is allowed, and an emptied number is refused instead
   of saved as 0.
+- **Orchestrators help**: IDs, the environment and MCP badges and the copy action on
+  the Orchestrators page have information buttons, and the create menu shows each
+  template's ID.
 - **Administration menu** is a side menu: on `/admin` the application side menu shows
   the administrator pages in their groups (Overview, Commerce, People, AI, System and
   More) with a link back to the application. Administrators also get an

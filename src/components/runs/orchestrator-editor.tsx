@@ -29,6 +29,8 @@ import {
 import type { OrchestratorTemplateSummary } from "@/lib/contracts/orchestrator-templates";
 import type { WorkflowVersionSelection } from "@/lib/contracts/workflow-versions";
 import { WorkflowVersionPicker } from "./workflow-version-picker";
+import { HelpTip } from "./admin-editors";
+import { orchestratorHelp } from "@/lib/admin-labels";
 import { CopyId } from "@/components/copy-id";
 import { StatusBadge, type StatusTone } from "@/components/status-badge";
 import {
@@ -557,36 +559,38 @@ export function OrchestratorEditor({
       </TableCell>
       <TableCell className="py-3 align-top whitespace-normal">
         <div className="flex flex-wrap gap-2">
-          <WorkflowVersionPicker
-            copy={!app.owned}
-            appId={app.id}
-            currentWorkflowId={app.workflowId}
-            disabled={
-              creating ||
-              !!changing ||
-              !app.available ||
-              !!active ||
-              app.status === "registering"
-            }
-            onRegister={(selection) =>
-              void (app.owned
-                ? register(app.id, selection)
-                : copyApp(app.id, selection))
-            }
-            label={
-              !app.owned
-                ? "Create a copy for this environment"
-                : app.status === "registering"
-                  ? "Registering..."
-                  : app.registered && app.status !== "disabled"
-                    ? "Re-register"
-                    : app.status === "failed"
-                      ? "Retry registration"
-                      : app.status === "disabled"
-                        ? "Enable"
-                        : "Register"
-            }
-          />
+          <span title={app.owned ? undefined : orchestratorHelp.copy}>
+            <WorkflowVersionPicker
+              copy={!app.owned}
+              appId={app.id}
+              currentWorkflowId={app.workflowId}
+              disabled={
+                creating ||
+                !!changing ||
+                !app.available ||
+                !!active ||
+                app.status === "registering"
+              }
+              onRegister={(selection) =>
+                void (app.owned
+                  ? register(app.id, selection)
+                  : copyApp(app.id, selection))
+              }
+              label={
+                !app.owned
+                  ? "Create a copy for this environment"
+                  : app.status === "registering"
+                    ? "Registering..."
+                    : app.registered && app.status !== "disabled"
+                      ? "Re-register"
+                      : app.status === "failed"
+                        ? "Retry registration"
+                        : app.status === "disabled"
+                          ? "Enable"
+                          : "Register"
+              }
+            />
+          </span>
           {app.registered && app.orchestratorId && (
             <>
               {app.status !== "disabled" && app.status !== "unavailable" && (
@@ -629,10 +633,37 @@ export function OrchestratorEditor({
               Workflow
             </TableHead>
             <TableHead scope="col" className="w-[22%]">
-              Status
+              <span className="inline-flex items-center gap-1">
+                Status
+                <HelpTip label="status badges">
+                  <div className="max-w-xs space-y-1">
+                    <p>{orchestratorHelp.environment}</p>
+                    <p>{orchestratorHelp.mcp}</p>
+                  </div>
+                </HelpTip>
+              </span>
             </TableHead>
             <TableHead scope="col" className="w-[28%]">
-              IDs
+              <span className="inline-flex items-center gap-1">
+                IDs
+                <HelpTip label="IDs">
+                  <div className="max-w-xs space-y-1">
+                    {[
+                      ["Dify app ID", orchestratorHelp.difyAppId],
+                      ["Orchestrator ID", orchestratorHelp.orchestratorId],
+                      [
+                        "Registered version",
+                        orchestratorHelp.registeredVersion,
+                      ],
+                      ["Copied from version", orchestratorHelp.copiedFrom],
+                    ].map(([name, text]) => (
+                      <p key={name}>
+                        {name}: {text}
+                      </p>
+                    ))}
+                  </div>
+                </HelpTip>
+              </span>
             </TableHead>
             <TableHead scope="col">Actions</TableHead>
           </TableRow>
@@ -667,6 +698,12 @@ export function OrchestratorEditor({
                 >
                   <span>
                     <span className="block font-medium">{template.title}</span>
+                    <code
+                      dir="ltr"
+                      className="block font-mono text-xs text-muted-foreground"
+                    >
+                      {template.id}
+                    </code>
                     <span className="block text-xs text-muted-foreground">
                       {template.description}
                     </span>

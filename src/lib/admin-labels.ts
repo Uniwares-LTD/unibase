@@ -267,4 +267,18 @@ const adminHelp: Record<string, string> = {
 export function adminFieldHelp(name: string) {
   return Object.hasOwn(adminHelp, name) ? adminHelp[name] : undefined;
 }
+// Orchestrators page help, one sentence each.
+export const orchestratorHelp = {
+  difyAppId: "The app's identifier in the connected Dify workspace.",
+  orchestratorId:
+    "This application's own identifier for the registered orchestrator, given when the workflow is registered here.",
+  registeredVersion:
+    "The Dify workflow version this environment runs. Re-register to pick another published version.",
+  copiedFrom:
+    "The Dify app version this environment's copy was made from. The source stays unchanged.",
+  mcp: "The MCP connection Dify uses to call this application. Shown as verified when the app is Ready; otherwise registration must verify it again.",
+  environment:
+    "The environment this Dify app belongs to. Only apps owned by this environment can be registered here; others must be copied first.",
+  copy: "Creates a copy of the chosen published version for this environment. The source app stays unchanged.",
+};
 export const formatAdminNumber = new Intl.NumberFormat("en").format;
