@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { api, ApiError } from "@/lib/client/api";
 import { Button } from "@/components/ui/button";
@@ -19,8 +19,78 @@ import type { commerceAdminView } from "@/lib/server/commerce/admin";
 import { SubmitButton } from "@/components/page-patterns";
 import { useLeaveGuard } from "@/components/leave-guard";
 import type { SaveResult } from "@/lib/design-helpers";
+import { DateLabel } from "@/components/localized-value";
+import { formatMinorUnits } from "@/lib/admin-labels";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 type View = Awaited<ReturnType<typeof commerceAdminView>>;
 const responseSchema = z.record(z.string(), z.unknown());
+type Row = Record<string, unknown>;
+const at = (value: unknown, ...path: string[]) =>
+  path.reduce<unknown>(
+    (v, key) => (v && typeof v === "object" ? (v as Row)[key] : undefined),
+    value,
+  );
+const text = (v: unknown) =>
+  typeof v === "string" || typeof v === "number" ? v : undefined;
+const money = (price: unknown) =>
+  formatMinorUnits(at(price, "amountMinor"), at(price, "currency"));
+const idFields = new Set(["Order ID", "Checkout ID", "Catalog entry"]);
+const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"}`;
+// The few useful values of a listed record; the raw record stays in its fold-out.
+function rowDetails(section: string, row: Row): [string, ReactNode][] {
+  const date = (v: unknown) =>
+    typeof v === "string" && !Number.isNaN(Date.parse(v)) ? (
+      <>
+        <DateLabel value={v} utc /> UTC
+      </>
+    ) : undefined;
+  const fields: [string, ReactNode][] =
+    section === "orders"
+      ? [
+          ["Order ID", text(at(row, "orderId"))],
+          ["Charge kind", text(at(row, "kind"))],
+        ]
+      : section === "subscriptions"
+        ? [
+            ["Checkout ID", text(at(row, "checkoutId"))],
+            ["Offer", text(at(row, "terms", "label"))],
+            ["Price", money(at(row, "terms", "price"))],
+            ["Store", text(at(row, "terms", "channel"))],
+            ["Period end", date(row.periodEnd)],
+            [
+              "Cancels at period end",
+              typeof row.cancelAtPeriodEnd === "boolean"
+                ? row.cancelAtPeriodEnd
+                  ? "Yes"
+                  : "No"
+                : undefined,
+            ],
+            ["Next offer", text(at(row, "nextTerms", "label"))],
+          ]
+        : section === "catalogs"
+          ? [
+              ["Kind", text(at(row, "draft", "kind"))],
+              ["Offer name", text(at(row, "draft", "terms", "label"))],
+              ["Credits", text(at(row, "draft", "terms", "credits"))],
+              ["Price", money(at(row, "draft", "terms", "price"))],
+              ["Store", text(at(row, "draft", "terms", "channel"))],
+            ]
+          : [
+              ["Catalog entry", text(at(row, "subjectId"))],
+              ["Provider change", text(at(row, "input", "kind"))],
+              ["Created", date(row.createdAt)],
+            ];
+  return fields.filter(([, v]) => v !== undefined && v !== "");
+}
 export function AdminCommerce({
   initial,
   initialUid = "",
@@ -51,6 +121,8 @@ export function AdminCommerce({
     reason: string;
     key: string;
   } | null>(null);
+  const [confirmRefund, setConfirmRefund] = useState(false);
+  const reviewRefund = useRef<HTMLButtonElement>(null);
   const load = async (section = view.section, after?: string) => {
     const result = await api(
       "/api/admin/commerce?" +
@@ -218,14 +290,13 @@ export function AdminCommerce({
       )}
       {view.rows.length > 0 && (
         <div className="rounded-xl border bg-card">
-          <Table className="min-w-[52rem]">
+          <Table className="min-w-[44rem]">
             <TableHeader>
               <TableRow>
                 <TableHead scope="col" className="w-[30%]">
                   Entry
                 </TableHead>
                 <TableHead scope="col">Summary</TableHead>
-                <TableHead scope="col">Details</TableHead>
                 <TableHead scope="col">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -257,13 +328,25 @@ export function AdminCommerce({
                         </Link>
                       </p>
                     )}
-                  </TableCell>
-                  <TableCell className="max-w-xs py-3 align-top whitespace-normal">
+                    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pt-1 sm:grid-cols-[auto_1fr_auto_1fr]">
+                      {rowDetails(view.section, row).map(([name, value]) => (
+                        <div key={name} className="contents">
+                          <dt className="text-muted-foreground">{name}</dt>
+                          <dd
+                            className={
+                              idFields.has(name) ? "break-all" : "break-words"
+                            }
+                          >
+                            <bdi>{value}</bdi>
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
                     <details>
                       <summary className="cursor-pointer text-sm">
-                        Terms and identifiers
+                        Raw record
                       </summary>
-                      <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all text-xs">
+                      <pre className="max-h-64 max-w-full overflow-auto whitespace-pre-wrap break-all text-xs">
                         {JSON.stringify(row, null, 2)}
                       </pre>
                     </details>
@@ -432,6 +515,7 @@ export function AdminCommerce({
                   schema={productType.fields as FormSchema}
                   value={draft.fields}
                   label="Product settings"
+                  describe={false}
                   onChange={(fields) => setDefinition({ ...draft, fields })}
                   disabled={busy}
                 />
@@ -536,7 +620,8 @@ export function AdminCommerce({
           className="space-y-3 rounded-lg border p-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void run({ action: "refund", ...refund }, () => setRefund(null));
+            // The request is sent only from the confirmation dialog below.
+            setConfirmRefund(true);
           }}
         >
           <h2 className="font-semibold">
@@ -563,14 +648,58 @@ export function AdminCommerce({
             This returns account credits. Store payment refunds must be issued
             through the provider and reconciled by the billing worker.
           </p>
-          <Button disabled={busy}>Confirm credit refund</Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setRefund(null)}
-          >
-            Cancel
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button ref={reviewRefund} disabled={busy}>
+              Review refund
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRefund(null)}
+            >
+              Cancel
+            </Button>
+          </div>
+          <AlertDialog open={confirmRefund} onOpenChange={setConfirmRefund}>
+            <AlertDialogContent
+              // Opened by form submit, not a trigger, so return focus here.
+              onCloseAutoFocus={(e) => {
+                e.preventDefault();
+                reviewRefund.current?.focus();
+              }}
+            >
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Refund {credits(refund.amount)}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  Grants {credits(refund.amount)} back to account{" "}
+                  <bdi>{refund.uid}</bdi> for order{" "}
+                  <bdi>
+                    {String(
+                      view.rows.find((r) => String(r._id) === refund.chargeId)
+                        ?.orderId ?? "unknown",
+                    )}
+                  </bdi>{" "}
+                  (charge <bdi>{refund.chargeId}</bdi>). No store payment is
+                  refunded.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={busy}
+                  onClick={() =>
+                    void run({ action: "refund", ...refund }, () =>
+                      setRefund(null),
+                    )
+                  }
+                >
+                  Refund {credits(refund.amount)}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </form>
       )}
     </div>

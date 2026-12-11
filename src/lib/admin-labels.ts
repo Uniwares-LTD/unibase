@@ -268,3 +268,169 @@ export function adminFieldHelp(name: string) {
   return Object.hasOwn(adminHelp, name) ? adminHelp[name] : undefined;
 }
 export const formatAdminNumber = new Intl.NumberFormat("en").format;
+
+// Commerce page (/admin/commerce): labels for the generated catalog and provider
+// forms, keyed by property name. Names shared by several forms get a label true for all.
+const commerceFields: Record<string, string> = {
+  kind: "Kind",
+  terms: "Terms",
+  identity: "Catalog identity",
+  id: "ID",
+  revision: "Revision",
+  schemaVersion: "Schema version",
+  label: "Offer name",
+  credits: "Credits",
+  price: "Price",
+  amountMinor: "Amount (minor units)",
+  currency: "Currency (ISO 4217)",
+  channel: "Store",
+  channels: "Stores",
+  billing: "Billing",
+  interval: "Billing interval",
+  creditExpiryDays: "Credit expiry (days)",
+  provider: "Store identifiers",
+  productId: "Store product ID",
+  priceId: "Store price ID",
+  offerId: "Google Play offer ID",
+  allowances: "Revision allowances",
+  category: "Revision category",
+  unit: "Counted per",
+  included: "Included revisions",
+  extraCredits: "Credits per extra revision",
+  entitlementDays: "Entitlement (days)",
+  code: "Promotion code",
+  startsAt: "Starts at (UTC)",
+  endsAt: "Ends at (UTC)",
+  offerIds: "Offer IDs",
+  maxRedemptions: "Maximum redemptions",
+  maxPerAccount: "Maximum redemptions per account",
+  benefit: "Benefit",
+  providerPromotionId: "Stripe promotion code ID",
+  duration: "Duration",
+  count: "Number of payments",
+  stacking: "Stacking",
+  eligibility: "Eligibility",
+  accountIds: "Eligible account UIDs",
+  firstPurchaseOnly: "First purchase only",
+  name: "Stripe product name",
+  lookupKey: "Stripe price lookup key",
+  monthly: "Monthly recurring",
+  percentOff: "Percent off",
+  months: "Duration (months)",
+  couponId: "Stripe coupon ID",
+  expiresAt: "Expires at (Unix seconds)",
+  packageName: "Android package name",
+  productType: "Google Play product type",
+  regionsVersion: "Google Play regions version",
+  listings: "Store listings",
+  plans: "Plans",
+  basePlanId: "Google Play base plan ID",
+};
+/** Generated title from a code name, e.g. "maxCredits" → "Max Credits". */
+export function codeNameLabel(name: string) {
+  return name
+    .replace(/([A-Z])/g, " $1")
+    .replace(/^./, (x) => x.toUpperCase())
+    .trim();
+}
+export function commerceFieldLabel(name: string) {
+  return Object.hasOwn(commerceFields, name)
+    ? commerceFields[name]
+    : codeNameLabel(name);
+}
+// One sentence per commerce field, each checked against the server code that reads it.
+const commerceHelp: Record<string, string> = {
+  revision:
+    "Draft revision; a save must be exactly one more than the stored revision, and editing a draft fills this in.",
+  label: "Offer name shown to buyers as the title of its purchase card.",
+  credits:
+    "Credits granted per verified payment for purchases, charged when a consumption order starts, or granted as a promotion bonus.",
+  amountMinor:
+    "Amount in the currency's smallest unit (cents for USD, whole yen for JPY); verified payments must list exactly this amount.",
+  currency:
+    "Three-letter currency code: uppercase in catalog terms, lowercase for Stripe prices.",
+  channel: "Store that sells this offer: Stripe or Google Play.",
+  channels: "Stores whose checkouts may use this promotion.",
+  creditExpiryDays:
+    "Days after payment before the granted credits expire; none means they do not expire.",
+  productId: "Product ID at the store (Stripe or Google Play).",
+  priceId:
+    "Stripe price ID for Stripe offers; the base plan or purchase option ID for Google Play offers.",
+  offerId:
+    "Google Play offer ID; Stripe payments carry none, so Stripe offers leave it empty.",
+  allowances:
+    "Revisions included with a consumption order, per category; each category may appear once.",
+  category: "Name of the revision category a request asks for.",
+  unit: "Request counts each revision request once; subject counts each named subject separately.",
+  included:
+    "Revisions free of charge in this category before extra credits apply.",
+  extraCredits:
+    "Credits charged for each revision beyond the included ones; none means no more revisions can be bought.",
+  entitlementDays:
+    "Sets the order's expiry this many days after it starts; none means it does not expire.",
+  code: "Code a buyer enters to apply the promotion.",
+  startsAt: "The promotion cannot be applied before this time.",
+  endsAt:
+    "The promotion cannot be applied from this time; a reservation also lapses by then.",
+  offerIds: "Purchase offer catalog IDs this promotion applies to.",
+  maxRedemptions:
+    "Most times the code can be redeemed in total across all accounts.",
+  maxPerAccount:
+    "Most redemptions per account; must not exceed the total maximum.",
+  providerPromotionId:
+    "Stripe promotion code applied to the checkout as its discount.",
+  count:
+    "Number of payments, starting with the first, that the promotion covers.",
+  accountIds: "Only these account UIDs may redeem; none means any account may.",
+  firstPurchaseOnly:
+    "When on, only an account's first verified purchase may use the promotion.",
+  name: "Product name created at Stripe and checked on readback.",
+  lookupKey:
+    "Stripe lookup key for the price; readback finds the price by this key.",
+  monthly:
+    "When on, the Stripe price recurs every month; otherwise it is one-time.",
+  percentOff: "Stripe coupon discount, from above 0 up to 100 percent.",
+  months:
+    "Months a repeating coupon lasts; required for repeating and empty otherwise.",
+  couponId: "Existing Stripe coupon this promotion code applies.",
+  expiresAt:
+    "Time the Stripe promotion code stops working, in Unix seconds; the date is shown below.",
+  packageName: "Android application ID of the app in Google Play.",
+  productType:
+    "Subscriptions write base plans; one-time products write purchase options.",
+  regionsVersion: "Google Play regions version sent with the product update.",
+  basePlanId: "Base plan ID of the Google Play subscription.",
+};
+export function commerceFieldHelp(name: string) {
+  return Object.hasOwn(commerceHelp, name) ? commerceHelp[name] : undefined;
+}
+// Real ISO 4217 codes known to this runtime.
+const isoCurrencies = new Set(Intl.supportedValuesOf("currency"));
+// Stripe's minor units differ from ISO decimals for these (Stripe currency docs,
+// "special cases"), so a converted amount would mislead.
+const stripeSpecialCurrencies = new Set(["ISK", "UGX"]);
+/** Major-unit text for a stored minor-unit amount, using the currency's own decimals. */
+export function formatMinorUnits(amountMinor: unknown, currency: unknown) {
+  const code = typeof currency === "string" ? currency.toUpperCase() : "";
+  if (
+    typeof amountMinor !== "number" ||
+    !Number.isSafeInteger(amountMinor) ||
+    !isoCurrencies.has(code) ||
+    stripeSpecialCurrencies.has(code)
+  )
+    return undefined;
+  const format = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency: code,
+    currencyDisplay: "code",
+  });
+  const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
+  return format.format(amountMinor / 10 ** digits);
+}
+/** ISO time for a Unix timestamp in seconds, or undefined when it is not one. */
+export function unixSecondsToIso(value: unknown) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)
+    return undefined;
+  const date = new Date(value * 1000);
+  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
