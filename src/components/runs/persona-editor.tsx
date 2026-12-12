@@ -1,6 +1,6 @@
 "use client";
 
-import { formatAdminNumber } from "@/lib/admin-labels";
+import { formatAdminNumber, personaHelp } from "@/lib/admin-labels";
 import { EmptyState, Notice, SubmitButton } from "@/components/page-patterns";
 
 import { useId, useRef, useState } from "react";
@@ -12,7 +12,7 @@ import {
 } from "@/lib/contracts/personas";
 import type { personasView } from "@/lib/server/runs/personas";
 import { CompletionEditor } from "./persona-completion-editor";
-import { SettingsField } from "./admin-editors";
+import { HelpTip, SettingsField } from "./admin-editors";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -79,7 +79,12 @@ function PersonaForm({
           }),
           {
             method: "POST",
-            body: { id: initial.id, revision: initial.revision, fields, reason },
+            body: {
+              id: initial.id,
+              revision: initial.revision,
+              fields,
+              reason,
+            },
           },
         ),
       );
@@ -116,13 +121,26 @@ function PersonaForm({
     >
       {(["name", "description", "instructions"] as const).map((name) => (
         <Field className="space-y-2" key={name}>
-          <FieldLabel htmlFor={`${prefix}-${name}`}>
-            {name === "instructions"
-              ? "Persona instructions"
-              : name === "name"
-                ? "Name"
-                : "Description"}
-          </FieldLabel>
+          <div className="flex items-center gap-1">
+            <FieldLabel htmlFor={`${prefix}-${name}`}>
+              {name === "instructions"
+                ? "Persona instructions"
+                : name === "name"
+                  ? "Name"
+                  : "Description"}
+            </FieldLabel>
+            <HelpTip
+              label={
+                name === "instructions"
+                  ? "Persona instructions"
+                  : name === "name"
+                    ? "Name"
+                    : "Description"
+              }
+            >
+              {personaHelp[name]}
+            </HelpTip>
+          </div>
           {name === "name" ? (
             <Input
               id={`${prefix}-${name}`}
@@ -154,6 +172,9 @@ function PersonaForm({
           <FieldLabel htmlFor={`${prefix}-${name}`}>
             {name === "enabled" ? "Enabled" : "Archived"}
           </FieldLabel>
+          <HelpTip label={name === "enabled" ? "Enabled" : "Archived"}>
+            {personaHelp[name]}
+          </HelpTip>
         </div>
       ))}
       <SettingsField
@@ -167,9 +188,14 @@ function PersonaForm({
           })
         }
       />
-      <FieldLabel htmlFor={`${prefix}-limit`}>
-        Maximum answers per attempt (1–100)
-      </FieldLabel>
+      <div className="flex items-center gap-1">
+        <FieldLabel htmlFor={`${prefix}-limit`}>
+          Maximum answers per attempt (1–100)
+        </FieldLabel>
+        <HelpTip label="Maximum answers per attempt">
+          {personaHelp.maxCalls}
+        </HelpTip>
+      </div>
       <Input
         id={`${prefix}-limit`}
         type="number"
@@ -180,9 +206,12 @@ function PersonaForm({
           setFields({ ...fields, maxCalls: Number(e.target.value) })
         }
       />
-      <FieldLabel htmlFor={`${prefix}-reason`}>
-        Change reason (optional)
-      </FieldLabel>
+      <div className="flex items-center gap-1">
+        <FieldLabel htmlFor={`${prefix}-reason`}>
+          Change reason (optional)
+        </FieldLabel>
+        <HelpTip label="Change reason">{personaHelp.reason}</HelpTip>
+      </div>
       <Input
         id={`${prefix}-reason`}
         value={reason}
