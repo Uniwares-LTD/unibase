@@ -1,5 +1,5 @@
 "use client";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -70,6 +70,42 @@ function companion(key: string, object: Record<string, unknown>) {
     );
   }
 }
+/** Convert a number-field input string to a number, keeping an empty box blank so typing does not prepend 0. */
+export function parseSchemaNumber(raw: string): number | "" {
+  return raw === "" ? "" : Number(raw);
+}
+function SchemaNumberInput({
+  value,
+  onChange,
+  ...props
+}: Omit<ComponentProps<typeof Input>, "type" | "value" | "onChange"> & {
+  value: unknown;
+  onChange: (value: number | "") => void;
+}) {
+  // Keep local text so half-typed decimals (such as "12.0") are preserved while typing.
+  const [text, setText] = useState(
+    typeof value === "number" || typeof value === "string" ? String(value) : "",
+  );
+  const empty = value === "" || value === undefined || value === null;
+  const shown = empty
+    ? ""
+    : text !== "" && Number(text) === value
+      ? text
+      : String(value);
+  return (
+    <Input
+      {...props}
+      type="number"
+      value={shown}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setText(raw);
+        const parsed = parseSchemaNumber(raw);
+        if (parsed === "" || !Number.isNaN(parsed)) onChange(parsed);
+      }}
+    />
+  );
+}
 export function SchemaFields({
   schema,
   value,
@@ -79,6 +115,7 @@ export function SchemaFields({
   note,
   describe = true,
   disabled = false,
+  required = true,
 }: {
   schema: FormSchema;
   value: unknown;
@@ -92,6 +129,8 @@ export function SchemaFields({
   /** False for extension product fields, whose names the maps do not describe. */
   describe?: boolean;
   disabled?: boolean;
+  /** Whether a scalar number box must be filled before saving. */
+  required?: boolean;
 }) {
   const id = useId();
   const noteId = `${id}-note`;
@@ -187,6 +226,7 @@ export function SchemaFields({
             value={object[key]}
             label={key}
             note={describe ? companion(key, object) : undefined}
+            required={schema.required ? schema.required.includes(key) : true}
             {...child}
             onChange={(next) => onChange({ ...object, [key]: next })}
           />
@@ -298,36 +338,42 @@ export function SchemaFields({
         {helpTip}
       </div>
     );
+  const isNumber = schema.type === "integer" || schema.type === "number";
   return (
     <div className="space-y-2">
       {labelRow()}
-      <Input
-        id={id}
-        disabled={disabled}
-        aria-describedby={noteText ? noteId : undefined}
-        type={["integer", "number"].includes(schema.type) ? "number" : "text"}
-        min={
-          schema.minimum ??
-          (schema.exclusiveMinimum !== undefined
-            ? schema.exclusiveMinimum + 1
-            : undefined)
-        }
-        max={schema.maximum}
-        step={schema.type === "integer" ? 1 : "any"}
-        value={
-          typeof value === "string" || typeof value === "number" ? value : ""
-        }
-        placeholder={
-          schema.format === "date-time" ? "2026-11-04T00:00:00Z" : undefined
-        }
-        onChange={(e) =>
-          onChange(
-            ["integer", "number"].includes(schema.type!)
-              ? Number(e.target.value)
-              : e.target.value,
-          )
-        }
-      />
+      {isNumber ? (
+        <SchemaNumberInput
+          id={id}
+          disabled={disabled}
+          required={required}
+          aria-describedby={noteText ? noteId : undefined}
+          min={
+            schema.minimum ??
+            (schema.exclusiveMinimum !== undefined
+              ? schema.exclusiveMinimum + 1
+              : undefined)
+          }
+          max={schema.maximum}
+          step={schema.type === "integer" ? 1 : "any"}
+          value={value}
+          onChange={onChange}
+        />
+      ) : (
+        <Input
+          id={id}
+          disabled={disabled}
+          aria-describedby={noteText ? noteId : undefined}
+          type="text"
+          value={
+            typeof value === "string" || typeof value === "number" ? value : ""
+          }
+          placeholder={
+            schema.format === "date-time" ? "2026-11-04T00:00:00Z" : undefined
+          }
+          onChange={(e) => onChange(e.target.value)}
+        />
+      )}
       {noteText}
     </div>
   );

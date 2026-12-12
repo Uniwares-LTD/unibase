@@ -14,7 +14,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { SchemaFields, initialValue, type FormSchema } from "./schema-fields";
+import {
+  SchemaFields,
+  initialValue,
+  parseSchemaNumber,
+  type FormSchema,
+} from "./schema-fields";
 import type { commerceAdminView } from "@/lib/server/commerce/admin";
 import { SubmitButton } from "@/components/page-patterns";
 import { useLeaveGuard } from "@/components/leave-guard";
@@ -117,7 +122,7 @@ export function AdminCommerce({
   const [refund, setRefund] = useState<{
     chargeId: string;
     uid: string;
-    amount: number;
+    amount: number | "";
     reason: string;
     key: string;
   } | null>(null);
@@ -207,7 +212,7 @@ export function AdminCommerce({
   );
   const canSave = draft?.kind !== "consumption" || Boolean(productType);
   function saveDraft(): Promise<SaveResult> {
-    if (!canSave || !draftForm.current?.checkValidity())
+    if (!canSave || !draftForm.current?.reportValidity())
       return Promise.resolve("failed");
     return run(
       { action: "save", definition, expectedRevision: expected },
@@ -462,6 +467,7 @@ export function AdminCommerce({
             their snapshots.
           </p>
           <SchemaFields
+            key={`${selected}:${expected}`}
             schema={catalogSchema}
             value={definition}
             label="Definition"
@@ -632,9 +638,13 @@ export function AdminCommerce({
             id="refund-amount"
             type="number"
             min={1}
+            required
             value={refund.amount}
             onChange={(e) =>
-              setRefund({ ...refund, amount: Number(e.target.value) })
+              setRefund({
+                ...refund,
+                amount: parseSchemaNumber(e.target.value),
+              })
             }
           />
           <FieldLabel htmlFor="refund-reason">Audit reason</FieldLabel>
@@ -670,10 +680,10 @@ export function AdminCommerce({
             >
               <AlertDialogHeader>
                 <AlertDialogTitle>
-                  Refund {credits(refund.amount)}?
+                  Refund {credits(Number(refund.amount))}?
                 </AlertDialogTitle>
                 <AlertDialogDescription>
-                  Grants {credits(refund.amount)} back to account{" "}
+                  Grants {credits(Number(refund.amount))} back to account{" "}
                   <bdi>{refund.uid}</bdi> for order{" "}
                   <bdi>
                     {String(
@@ -690,12 +700,17 @@ export function AdminCommerce({
                 <AlertDialogAction
                   disabled={busy}
                   onClick={() =>
-                    void run({ action: "refund", ...refund }, () =>
-                      setRefund(null),
+                    void run(
+                      {
+                        action: "refund",
+                        ...refund,
+                        amount: Number(refund.amount),
+                      },
+                      () => setRefund(null),
                     )
                   }
                 >
-                  Refund {credits(refund.amount)}
+                  Refund {credits(Number(refund.amount))}
                 </AlertDialogAction>
               </AlertDialogFooter>
             </AlertDialogContent>
