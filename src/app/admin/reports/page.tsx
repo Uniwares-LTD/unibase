@@ -189,9 +189,9 @@ export default async function ReportsPage({
                   // One audit tile keeps a third of the width, at the end.
                   className={`h-full justify-between gap-2${stats.length === 1 ? " lg:col-start-3" : ""}`}
                 >
-                  <CardContent className="flex h-full flex-col justify-between gap-2">
+                  <CardContent className="flex h-full flex-col gap-2">
                     <p className="text-sm text-muted-foreground">{label}</p>
-                    <p className="font-heading text-3xl font-semibold tabular-nums lg:text-4xl">
+                    <p className="my-auto font-heading text-3xl font-semibold tabular-nums lg:text-4xl">
                       {severity && filters.severity !== severity ? (
                         <Link
                           className="underline-offset-4 hover:underline"
