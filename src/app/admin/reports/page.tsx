@@ -153,9 +153,9 @@ export default async function ReportsPage({
   return (
     <PageMessages path="/admin/reports">
       <div className="page-stack">
-        {/* Header text at the start; on wide screens the totals sit at the end, their
-            top on the title's top. Narrower screens put them under the text. */}
-        <div className="grid gap-(--page-gap) lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+        {/* Title and tabs at the start; on wide screens the totals fill the other half,
+            from the title's top to the tabs' bottom. Narrower screens put them under. */}
+        <div className="grid gap-(--page-gap) lg:grid-cols-2">
           <div className="page-stack">
             <PageHeader
               title="Reports"
@@ -177,22 +177,21 @@ export default async function ReportsPage({
                 },
               ]}
             />
-            <p className="text-sm text-muted-foreground">
-              {filters.kind === "runtime"
-                ? "Application events from the last 30 days."
-                : "Permanent record of administrator changes."}
-            </p>
           </div>
           {stats.length > 0 && (
             <section
               aria-label="Totals for the current filters"
-              className="grid grid-cols-3 gap-2 lg:auto-cols-[minmax(6.5rem,auto)] lg:grid-flow-col lg:grid-cols-none"
+              className="grid grid-cols-3 gap-3"
             >
               {stats.map(([label, value, severity]) => (
-                <Card key={label} className="gap-0 py-2">
-                  <CardContent className="px-3">
-                    <p className="text-xs text-muted-foreground">{label}</p>
-                    <p className="text-xl font-semibold tabular-nums">
+                <Card
+                  key={label}
+                  // One audit tile keeps a third of the width, at the end.
+                  className={`h-full justify-between gap-2${stats.length === 1 ? " lg:col-start-3" : ""}`}
+                >
+                  <CardContent className="flex h-full flex-col justify-between gap-2">
+                    <p className="text-sm text-muted-foreground">{label}</p>
+                    <p className="font-heading text-3xl font-semibold tabular-nums lg:text-4xl">
                       {severity && filters.severity !== severity ? (
                         <Link
                           className="underline-offset-4 hover:underline"
@@ -211,6 +210,11 @@ export default async function ReportsPage({
             </section>
           )}
         </div>
+        <p className="text-sm text-muted-foreground">
+          {filters.kind === "runtime"
+            ? "Application events from the last 30 days."
+            : "Permanent record of administrator changes."}
+        </p>
         <Card>
           <CardHeader>
             <CardTitle>Filters</CardTitle>
