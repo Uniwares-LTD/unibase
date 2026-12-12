@@ -153,6 +153,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   These planning decisions are now implemented locally; publication, installation
   and live migration acceptance remain separate gates.
 - Local real-Firebase Google sign-in uses the hosted popup helper and existing session exchange (extended to hosted environments by the popup entry above). Only the exact Firebase helper origin is added to the frame policy.
+- **Radio buttons** show their dot in the centre of the circle in right-to-left
+  languages too. It sat about 8 px off centre in Arabic.
 
 ### Upgrade notes
 
