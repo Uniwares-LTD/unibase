@@ -12,6 +12,8 @@ import { administratorReports } from "@/lib/server/reports";
 import { adminPageSession } from "@/lib/server/admin-view";
 import { ReportFiltersForm } from "@/components/report-filters";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { XIcon } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import {
   Table,
@@ -83,10 +85,44 @@ export default async function ReportsPage({
   const filters: ReportFilters = report?.filters ?? {
     kind: params.get("kind") === "audit" ? "audit" : "runtime",
   };
-  const next = new URLSearchParams();
+  // The applied filters without paging; every link below starts from these.
+  const applied = new URLSearchParams();
   for (const [key, value] of Object.entries(filters))
-    if (value !== undefined && key !== "cursor") next.set(key, value);
-  if (report?.nextCursor) next.set("cursor", report.nextCursor);
+    if (value !== undefined && key !== "cursor" && key !== "page")
+      applied.set(key, String(value));
+  const reportHref = (change: Record<string, string | number | undefined>) => {
+    const href = new URLSearchParams(applied);
+    for (const [key, value] of Object.entries(change))
+      if (value === undefined) href.delete(key);
+      else href.set(key, String(value));
+    return `/admin/reports?${href}`;
+  };
+  const filterNames: [keyof ReportFilters, string][] = [
+    ["event", "Event"],
+    ["severity", "Severity"],
+    ["requestId", "Request ID"],
+    ["actorUid", "Actor UID"],
+    ["targetUid", "Target UID"],
+    ["from", "From (UTC)"],
+    ["to", "Through (UTC)"],
+  ];
+  const active = filterNames.filter(([key]) => filters[key] !== undefined);
+  const count = (n: number, one: string, many: string) =>
+    `${format.number(n)} ${n === 1 ? one : many}`;
+  const page = report?.page ?? 1;
+  const pageCount = report?.pageCount ?? 1;
+  const pageLink = (label: string, target: number, show: boolean) =>
+    show ? (
+      <Button variant="outline" size="sm" asChild>
+        <Link href={reportHref({ page: target > 1 ? target : undefined })}>
+          {label}
+        </Link>
+      </Button>
+    ) : (
+      <Button variant="outline" size="sm" disabled>
+        {label}
+      </Button>
+    );
   return (
     <PageMessages path="/admin/reports">
       <div className="page-stack">
@@ -131,6 +167,32 @@ export default async function ReportsPage({
             tone="error"
             title="Check the report filters and date range."
           />
+        )}
+        {active.length > 0 && (
+          <ul aria-label="Active filters" className="flex flex-wrap gap-2">
+            {active.map(([key, name]) => {
+              const value = String(filters[key]);
+              return (
+                <li key={key}>
+                  <Badge variant="secondary" className="h-auto gap-1 py-1">
+                    {name}:{" "}
+                    {key === "event" || key === "severity" ? (
+                      <StateLabel value={value} />
+                    ) : (
+                      <bdi className="break-all">{value}</bdi>
+                    )}
+                    <Link
+                      href={reportHref({ [key]: undefined })}
+                      aria-label={`Remove filter ${name}`}
+                      className="rounded-full p-0.5 hover:bg-muted"
+                    >
+                      <XIcon className="size-3" aria-hidden />
+                    </Link>
+                  </Badge>
+                </li>
+              );
+            })}
+          </ul>
         )}
         {report && (
           <Card>
@@ -236,20 +298,45 @@ export default async function ReportsPage({
                   description="Adjust the filters or return to the latest records."
                 />
               )}
-              <div className="flex flex-wrap gap-2">
-                {filters.cursor && (
-                  <Button variant="outline" asChild>
-                    <Link
-                      href={`/admin/reports?${new URLSearchParams([...next].filter(([key]) => key !== "cursor"))}`}
-                    >
-                      Latest records
-                    </Link>
-                  </Button>
-                )}
-                {report.nextCursor && (
-                  <Button variant="outline" asChild>
-                    <Link href={`/admin/reports?${next}`}>Older records</Link>
-                  </Button>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm">
+                <p className="text-muted-foreground">
+                  {[
+                    count(report.total, "record", "records"),
+                    ...(report.kind === "runtime"
+                      ? [
+                          count(report.errors, "error", "errors"),
+                          count(report.warnings, "warning", "warnings"),
+                        ]
+                      : []),
+                  ].join(" · ")}
+                </p>
+                {filters.cursor ? (
+                  // Older links that carry a cursor keep working.
+                  <nav aria-label="Pages" className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={reportHref({})}>Latest records</Link>
+                    </Button>
+                    {report.nextCursor && (
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={reportHref({ cursor: report.nextCursor })}>
+                          Older records
+                        </Link>
+                      </Button>
+                    )}
+                  </nav>
+                ) : (
+                  <nav
+                    aria-label="Pages"
+                    className="flex flex-wrap items-center gap-2"
+                  >
+                    {pageLink("First", 1, page > 1)}
+                    {pageLink("Newer", page - 1, page > 1)}
+                    <span aria-current="page" className="px-1">
+                      Page {format.number(page)} of {format.number(pageCount)}
+                    </span>
+                    {pageLink("Older", page + 1, page < pageCount)}
+                    {pageLink("Last", pageCount, page < pageCount)}
+                  </nav>
                 )}
               </div>
             </CardContent>

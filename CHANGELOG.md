@@ -40,6 +40,13 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   of raw JSON, with Publish and Cancel. Switching tabs closes open panels, clears
   the status message, keeps each tab's account filter separate and records the tab
   in the address so a reload stays on it.
+- **Reports pages**: results show numbered pages (First, Newer, "Page 2 of 50",
+  Older, Last) and totals for the applied filters ("1,240 records · 12 errors · 30
+  warnings"; audit shows records only). The report filters accept an optional `page`;
+  cursors keep working for older links and API callers, and both together are
+  refused. Event and severity apply as soon as they change, active filters show as
+  chips that each remove one filter, and every filter box shows the filters the
+  results were read with.
 - **Administration menu** is a side menu: on `/admin` the application side menu shows
   the administrator pages in their groups (Overview, Commerce, People, AI, System and
   More) with a link back to the application. Administrators also get an
