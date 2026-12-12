@@ -6,7 +6,10 @@ import { EmptyState, Notice, SubmitButton } from "@/components/page-patterns";
 import { useId, useRef, useState } from "react";
 import { z } from "zod";
 import { api, ApiError } from "@/lib/client/api";
-import type { PersonaFields } from "@/lib/contracts/personas";
+import {
+  personaFieldsSchema,
+  type PersonaFields,
+} from "@/lib/contracts/personas";
 import type { personasView } from "@/lib/server/runs/personas";
 import { CompletionEditor } from "./persona-completion-editor";
 import { SettingsField } from "./admin-editors";
@@ -66,16 +69,20 @@ function PersonaForm({
     onBusyChange(true);
     setMessage("");
     try {
-      await api("/api/admin/personas", z.object({ id: z.string() }), {
-        method: "POST",
-        body: { id: initial.id, revision: initial.revision, fields, reason },
-      });
-      saved({
-        ...initial,
-        ...fields,
-        revision: initial.revision + 1,
-        updatedAt: new Date().toISOString(),
-      });
+      saved(
+        await api(
+          "/api/admin/personas",
+          personaFieldsSchema.extend({
+            id: z.string(),
+            revision: z.number().int(),
+            updatedAt: z.string(),
+          }),
+          {
+            method: "POST",
+            body: { id: initial.id, revision: initial.revision, fields, reason },
+          },
+        ),
+      );
       setMessage("Saved.");
       return "saved";
     } catch (e) {
