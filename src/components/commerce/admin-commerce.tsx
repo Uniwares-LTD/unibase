@@ -16,10 +16,28 @@ import {
 } from "@/components/ui/table";
 import {
   SchemaFields,
+  SchemaSections,
   initialValue,
+  openInvalidSection,
   parseSchemaNumber,
   type FormSchema,
 } from "./schema-fields";
+import { RecordSummary } from "./record-summary";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { commerceAdminView } from "@/lib/server/commerce/admin";
 import { SubmitButton } from "@/components/page-patterns";
 import { useLeaveGuard } from "@/components/leave-guard";
@@ -50,7 +68,7 @@ const money = (price: unknown) =>
   formatMinorUnits(at(price, "amountMinor"), at(price, "currency"));
 const idFields = new Set(["Order ID", "Checkout ID", "Catalog entry"]);
 const credits = (n: number) => `${n} credit${n === 1 ? "" : "s"}`;
-// The few useful values of a listed record; the raw record stays in its fold-out.
+// The few useful values of a listed record; the full record opens from Details.
 function rowDetails(section: string, row: Row): [string, ReactNode][] {
   const date = (v: unknown) =>
     typeof v === "string" && !Number.isNaN(Date.parse(v)) ? (
@@ -96,6 +114,13 @@ function rowDetails(section: string, row: Row): [string, ReactNode][] {
             ];
   return fields.filter(([, v]) => v !== undefined && v !== "");
 }
+const sections = [
+  "catalogs",
+  "subscriptions",
+  "orders",
+  "publications",
+] as const;
+type Section = (typeof sections)[number];
 export function AdminCommerce({
   initial,
   initialUid = "",
@@ -118,7 +143,15 @@ export function AdminCommerce({
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [uid, setUid] = useState(initialUid);
+  // Each section keeps its own account filter; the URL's UID belongs to the opened section.
+  const [uids, setUids] = useState<Partial<Record<Section, string>>>({
+    [initial.section]: initialUid,
+  });
+  const uid = uids[view.section as Section] ?? "";
+  const [details, setDetails] = useState<Row | null>(null);
+  const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(
+    null,
+  );
   const [refund, setRefund] = useState<{
     chargeId: string;
     uid: string;
@@ -128,17 +161,26 @@ export function AdminCommerce({
   } | null>(null);
   const [confirmRefund, setConfirmRefund] = useState(false);
   const reviewRefund = useRef<HTMLButtonElement>(null);
+  const [onInvalid] = useState(openInvalidSection);
   const load = async (section = view.section, after?: string) => {
+    const filter = uids[section as Section] ?? "";
     const result = await api(
       "/api/admin/commerce?" +
         new URLSearchParams({
           section,
           ...(after ? { after } : {}),
-          ...(uid ? { uid } : {}),
+          ...(filter ? { uid: filter } : {}),
         }),
       z.unknown(),
     );
     setView(result as View);
+    // Reload keeps the open section and its filter.
+    window.history.replaceState(
+      null,
+      "",
+      "?" +
+        new URLSearchParams({ section, ...(filter ? { uid: filter } : {}) }),
+    );
   };
   const run = async (
     command: unknown,
@@ -172,18 +214,22 @@ export function AdminCommerce({
       setBusy(false);
     }
   };
+  const closePanel = () => {
+    setDefinition(null);
+    setPreview(null);
+    setProviderDraft(null);
+    setProviderPreview(null);
+  };
   const edit = (row: Record<string, unknown>) => {
     const draft = structuredClone(row.draft) as {
       terms: { identity: { revision: number } };
     };
     draft.terms.identity.revision = Number(row.revision) + 1;
+    closePanel();
     setDefinition(draft);
     setBaseline(JSON.stringify(draft));
     setExpected(Number(row.revision));
     setSelected(String(row._id));
-    setPreview(null);
-    setProviderPreview(null);
-    setProviderDraft(null);
   };
   const draft = definition as {
     kind?: string;
@@ -223,38 +269,52 @@ export function AdminCommerce({
       },
     );
   }
-  useLeaveGuard({
-    dirty:
-      expected > 0 &&
-      definition !== null &&
-      JSON.stringify(definition) !== baseline,
-    save: saveDraft,
-  });
+  const dirty =
+    expected > 0 &&
+    definition !== null &&
+    JSON.stringify(definition) !== baseline;
+  useLeaveGuard({ dirty, save: saveDraft });
+  // Closing the panel or switching sections asks before dropping unsaved draft edits.
+  const discardThen = (next: () => void) =>
+    dirty ? setPendingDiscard(() => next) : next();
+  const switchSection = (section: Section) =>
+    discardThen(() => {
+      closePanel();
+      setRefund(null);
+      setDetails(null);
+      setMessage("");
+      setBusy(true);
+      void load(section)
+        .catch((e) => setMessage(String(e)))
+        .finally(() => setBusy(false));
+    });
+  const panelOpen =
+    definition !== null ||
+    preview !== null ||
+    providerDraft !== null ||
+    providerPreview !== null;
+  const status = (
+    <p role="status" className="text-sm empty:hidden">
+      {message}
+    </p>
+  );
   return (
     <div className="space-y-6" aria-busy={busy}>
       <nav aria-label="Commerce sections" className="flex flex-wrap gap-2">
-        {["catalogs", "subscriptions", "orders", "publications"].map(
-          (section) => (
-            <Button
-              key={section}
-              size="sm"
-              variant={view.section === section ? "default" : "outline"}
-              disabled={busy}
-              onClick={() => {
-                setBusy(true);
-                void load(section as View["section"])
-                  .catch((e) => setMessage(String(e)))
-                  .finally(() => setBusy(false));
-              }}
-            >
-              {section[0].toUpperCase() + section.slice(1)}
-            </Button>
-          ),
-        )}
+        {sections.map((section) => (
+          <Button
+            key={section}
+            size="sm"
+            variant={view.section === section ? "default" : "outline"}
+            aria-pressed={view.section === section}
+            disabled={busy}
+            onClick={() => switchSection(section)}
+          >
+            {section[0].toUpperCase() + section.slice(1)}
+          </Button>
+        ))}
       </nav>
-      <p role="status" className="text-sm">
-        {message}
-      </p>
+      {!panelOpen && status}
       {["orders", "subscriptions"].includes(view.section) && (
         <form
           onSubmit={(e) => {
@@ -272,7 +332,9 @@ export function AdminCommerce({
             <Input
               id="commerce-uid"
               value={uid}
-              onChange={(e) => setUid(e.target.value)}
+              onChange={(e) =>
+                setUids({ ...uids, [view.section]: e.target.value })
+              }
             />
           </Field>
           <SubmitButton pending={busy}>Filter</SubmitButton>
@@ -282,12 +344,10 @@ export function AdminCommerce({
         <Button
           disabled={busy}
           onClick={() => {
+            closePanel();
             setDefinition(initialValue(view.catalogSchema as FormSchema));
             setExpected(0);
             setSelected("");
-            setPreview(null);
-            setProviderDraft(null);
-            setProviderPreview(null);
           }}
         >
           Create catalog entry
@@ -347,88 +407,87 @@ export function AdminCommerce({
                         </div>
                       ))}
                     </dl>
-                    <details>
-                      <summary className="cursor-pointer text-sm">
-                        Raw record
-                      </summary>
-                      <pre className="max-h-64 max-w-full overflow-auto whitespace-pre-wrap break-all text-xs">
-                        {JSON.stringify(row, null, 2)}
-                      </pre>
-                    </details>
                   </TableCell>
                   <TableCell className="py-3 align-top whitespace-normal">
-                    {view.section === "catalogs" && (
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          disabled={busy}
-                          variant="outline"
-                          onClick={() => edit(row)}
-                        >
-                          Edit draft
-                        </Button>
-                        <Button
-                          disabled={busy}
-                          onClick={() => {
-                            setSelected(String(row._id));
-                            setDefinition(null);
-                            setProviderPreview(null);
-                            void run(
-                              { action: "preview", id: row._id },
-                              setPreview,
-                            );
-                          }}
-                        >
-                          Preview publication
-                        </Button>
-                        <Button
-                          disabled={busy}
-                          variant="outline"
-                          onClick={() => {
-                            setSelected(String(row._id));
-                            setDefinition(null);
-                            setProviderDraft(
-                              initialValue(view.providerSchema as FormSchema),
-                            );
-                            setProviderPreview(null);
-                            setPreview(null);
-                          }}
-                        >
-                          Provider catalog
-                        </Button>
-                      </div>
-                    )}
-                    {view.section === "publications" &&
-                      row.state !== "verified" && (
-                        <Button
-                          disabled={busy}
-                          onClick={() =>
-                            void run({
-                              action: "provider-reconcile",
-                              id: row._id,
-                            })
-                          }
-                        >
-                          Read provider status
-                        </Button>
+                    <div className="flex flex-wrap gap-2">
+                      {view.section === "catalogs" && (
+                        <>
+                          <Button
+                            disabled={busy}
+                            variant="outline"
+                            onClick={() => edit(row)}
+                          >
+                            Edit draft
+                          </Button>
+                          <Button
+                            disabled={busy}
+                            onClick={() => {
+                              closePanel();
+                              setSelected(String(row._id));
+                              void run(
+                                { action: "preview", id: row._id },
+                                setPreview,
+                              );
+                            }}
+                          >
+                            Preview publication
+                          </Button>
+                          <Button
+                            disabled={busy}
+                            variant="outline"
+                            onClick={() => {
+                              closePanel();
+                              setSelected(String(row._id));
+                              setProviderDraft(
+                                initialValue(view.providerSchema as FormSchema),
+                              );
+                            }}
+                          >
+                            Provider catalog
+                          </Button>
+                        </>
                       )}
-                    {view.section === "orders" &&
-                      Number(row.amount) > Number(row.refunded) && (
-                        <Button
-                          disabled={busy}
-                          variant="outline"
-                          onClick={() =>
-                            setRefund({
-                              chargeId: String(row._id),
-                              uid: String(row.uid),
-                              amount: Number(row.amount) - Number(row.refunded),
-                              reason: "",
-                              key: crypto.randomUUID(),
-                            })
-                          }
-                        >
-                          Refund credits
-                        </Button>
-                      )}
+                      {view.section === "publications" &&
+                        row.state !== "verified" && (
+                          <Button
+                            disabled={busy}
+                            onClick={() =>
+                              void run({
+                                action: "provider-reconcile",
+                                id: row._id,
+                              })
+                            }
+                          >
+                            Read provider status
+                          </Button>
+                        )}
+                      {view.section === "orders" &&
+                        Number(row.amount) > Number(row.refunded) && (
+                          <Button
+                            disabled={busy}
+                            variant="outline"
+                            onClick={() =>
+                              setRefund({
+                                chargeId: String(row._id),
+                                uid: String(row.uid),
+                                amount:
+                                  Number(row.amount) - Number(row.refunded),
+                                reason: "",
+                                key: crypto.randomUUID(),
+                              })
+                            }
+                          >
+                            Refund credits
+                          </Button>
+                        )}
+                      <Button
+                        variant="ghost"
+                        onClick={() => setDetails(row)}
+                        aria-label={`Details of ${String(row._id)}`}
+                      >
+                        Details
+                      </Button>
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -452,175 +511,293 @@ export function AdminCommerce({
           Next page
         </Button>
       )}
-      {definition !== null && (
-        <form
-          ref={draftForm}
-          className="space-y-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void saveDraft();
-          }}
+      <Dialog
+        open={details !== null}
+        onOpenChange={(open) => !open && setDetails(null)}
+      >
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Record details</DialogTitle>
+            <DialogDescription className="break-all">
+              <bdi>{String(details?._id ?? "")}</bdi>
+            </DialogDescription>
+          </DialogHeader>
+          {details && <RecordSummary value={details} />}
+        </DialogContent>
+      </Dialog>
+      <Sheet
+        open={panelOpen}
+        onOpenChange={(open) => {
+          if (!open) discardThen(closePanel);
+        }}
+      >
+        <SheetContent
+          side="right"
+          className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
         >
-          <h2 className="text-lg font-semibold">Catalog draft</h2>
-          <p className="text-sm text-muted-foreground">
-            Changes create a new version. Accepted orders and subscribers retain
-            their snapshots.
-          </p>
-          <SchemaFields
-            key={`${selected}:${expected}`}
-            schema={catalogSchema}
-            value={definition}
-            label="Definition"
-            disabled={busy}
-            onChange={(value) => {
-              setDefinition(value);
-              setPreview(null);
-            }}
-          />
-          {draft?.kind === "consumption" && (
-            <fieldset disabled={busy} className="space-y-3">
-              <FieldLabel htmlFor="product-type">Product type</FieldLabel>
-              <select
-                id="product-type"
-                className="w-full rounded-md border bg-background p-2"
-                value={
-                  productType
-                    ? `${productType.id}:${productType.schemaVersion}`
-                    : ""
-                }
-                required
-                onChange={(e) => {
-                  const type = view.productTypes.find(
-                    (t) => `${t.id}:${t.schemaVersion}` === e.target.value,
-                  );
-                  if (type)
-                    setDefinition({
-                      ...draft,
-                      terms: {
-                        ...draft.terms,
-                        productType: type.id,
-                        productSchemaVersion: type.schemaVersion,
-                      },
-                      fields: initialValue(type.fields as FormSchema),
-                    });
-                }}
-              >
-                <option value="">Select a registered product type</option>
-                {view.productTypes.map((t) => (
-                  <option
-                    key={`${t.id}:${t.schemaVersion}`}
-                    value={`${t.id}:${t.schemaVersion}`}
-                  >
-                    {t.id} v{t.schemaVersion}
-                  </option>
-                ))}
-              </select>
-              {productType && (
-                <SchemaFields
-                  key={`${productType.id}:${productType.schemaVersion}`}
-                  schema={productType.fields as FormSchema}
-                  value={draft.fields}
-                  label="Product settings"
-                  describe={false}
-                  onChange={(fields) => setDefinition({ ...draft, fields })}
+          {definition !== null && (
+            <form
+              ref={draftForm}
+              className="flex min-h-0 flex-1 flex-col"
+              onInvalidCapture={onInvalid}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void saveDraft();
+              }}
+            >
+              <SheetHeader className="border-b pe-12">
+                <SheetTitle>Catalog draft</SheetTitle>
+                <SheetDescription>
+                  Changes create a new version. Accepted orders and subscribers
+                  retain their snapshots.
+                </SheetDescription>
+              </SheetHeader>
+              <div className="flex-1 space-y-4 overflow-y-auto p-4">
+                {status}
+                <SchemaSections
+                  key={`${selected}:${expected}`}
+                  name="catalog-draft"
+                  schema={catalogSchema}
+                  value={definition}
                   disabled={busy}
+                  onChange={(value) => {
+                    setDefinition(value);
+                    setPreview(null);
+                  }}
+                  extra={
+                    draft?.kind === "consumption"
+                      ? [
+                          {
+                            key: "product",
+                            title: "Product settings",
+                            content: (
+                              <fieldset disabled={busy} className="space-y-3">
+                                <FieldLabel htmlFor="product-type">
+                                  Product type
+                                </FieldLabel>
+                                <select
+                                  id="product-type"
+                                  className="h-10 w-full rounded-md border bg-background px-3"
+                                  value={
+                                    productType
+                                      ? `${productType.id}:${productType.schemaVersion}`
+                                      : ""
+                                  }
+                                  required
+                                  onChange={(e) => {
+                                    const type = view.productTypes.find(
+                                      (t) =>
+                                        `${t.id}:${t.schemaVersion}` ===
+                                        e.target.value,
+                                    );
+                                    if (type)
+                                      setDefinition({
+                                        ...draft,
+                                        terms: {
+                                          ...draft.terms,
+                                          productType: type.id,
+                                          productSchemaVersion:
+                                            type.schemaVersion,
+                                        },
+                                        fields: initialValue(
+                                          type.fields as FormSchema,
+                                        ),
+                                      });
+                                  }}
+                                >
+                                  <option value="">
+                                    Select a registered product type
+                                  </option>
+                                  {view.productTypes.map((t) => (
+                                    <option
+                                      key={`${t.id}:${t.schemaVersion}`}
+                                      value={`${t.id}:${t.schemaVersion}`}
+                                    >
+                                      {t.id} v{t.schemaVersion}
+                                    </option>
+                                  ))}
+                                </select>
+                                {productType && (
+                                  <SchemaFields
+                                    key={`${productType.id}:${productType.schemaVersion}`}
+                                    schema={productType.fields as FormSchema}
+                                    value={draft.fields}
+                                    label="Product settings"
+                                    bare
+                                    describe={false}
+                                    onChange={(fields) =>
+                                      setDefinition({ ...draft, fields })
+                                    }
+                                    disabled={busy}
+                                  />
+                                )}
+                              </fieldset>
+                            ),
+                          },
+                        ]
+                      : []
+                  }
                 />
-              )}
-            </fieldset>
+                <p className="text-sm">
+                  Registered product types:{" "}
+                  {view.productTypes
+                    .map((v) => `${v.id} v${v.schemaVersion}`)
+                    .join(", ") ||
+                    "None. Register a trusted project extension before creating consumption products."}
+                </p>
+              </div>
+              <SheetFooter className="flex-row border-t">
+                <SubmitButton pending={busy} disabled={!canSave}>
+                  Save draft
+                </SubmitButton>
+              </SheetFooter>
+            </form>
           )}
-          <p className="text-sm">
-            Registered product types:{" "}
-            {view.productTypes
-              .map((v) => `${v.id} v${v.schemaVersion}`)
-              .join(", ") ||
-              "None. Register a trusted project extension before creating consumption products."}
-          </p>
-          <SubmitButton pending={busy} disabled={!canSave}>
-            Save draft
-          </SubmitButton>
-        </form>
-      )}
-      {preview && (
-        <section className="space-y-3 rounded-lg border p-4">
-          <h2 className="font-semibold">Publish this exact revision?</h2>
-          <pre className="overflow-auto whitespace-pre-wrap break-all text-xs">
-            {JSON.stringify(preview.definition, null, 2)}
-          </pre>
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void run(
-                {
-                  action: "publish",
-                  id: preview.id,
-                  revision: preview.revision,
-                  hash: preview.hash,
-                },
-                () => setPreview(null),
-              )
-            }
-          >
-            Publish local catalog
-          </Button>
-        </section>
-      )}
-      {providerDraft !== null && (
-        <form
-          className="space-y-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setKey(crypto.randomUUID());
-            void run(
-              {
-                action: "provider-preview",
-                id: selected,
-                draft: providerDraft,
-              },
-              setProviderPreview,
-            );
-          }}
-        >
-          <h2 className="font-semibold">Provider publication for {selected}</h2>
-          <p className="text-sm">
-            Preview does not contact the provider. Publish performs the
-            displayed external change and verifies readback.
-          </p>
-          <SchemaFields
-            schema={view.providerSchema as FormSchema}
-            value={providerDraft}
-            label="Provider definition"
-            disabled={busy}
-            onChange={(value) => {
-              setProviderDraft(value);
-              setProviderPreview(null);
-            }}
-          />
-          <Button disabled={busy}>Preview provider change</Button>
-        </form>
-      )}
-      {providerPreview && (
-        <section className="space-y-3 rounded-lg border p-4">
-          <pre className="overflow-auto whitespace-pre-wrap break-all text-xs">
-            {JSON.stringify(providerPreview.preview, null, 2)}
-          </pre>
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void run(
-                {
-                  action: "provider-publish",
-                  key,
-                  preview: providerPreview.preview,
-                  hash: providerPreview.hash,
-                },
-                () => setProviderPreview(null),
-              )
-            }
-          >
-            Publish to provider and verify
-          </Button>
-        </section>
-      )}
+          {preview && (
+            <>
+              <SheetHeader className="border-b pe-12">
+                <SheetTitle>Publish this exact revision?</SheetTitle>
+                <SheetDescription className="break-all">
+                  Catalog entry <bdi>{String(preview.id)}</bdi>, revision{" "}
+                  {String(preview.revision)}
+                </SheetDescription>
+              </SheetHeader>
+              <div className="flex-1 space-y-4 overflow-y-auto p-4">
+                {status}
+                <RecordSummary value={preview.definition} />
+              </div>
+              <SheetFooter className="flex-row flex-wrap border-t">
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(
+                      {
+                        action: "publish",
+                        id: preview.id,
+                        revision: preview.revision,
+                        hash: preview.hash,
+                      },
+                      () => setPreview(null),
+                    )
+                  }
+                >
+                  Publish local catalog
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setPreview(null)}
+                >
+                  Cancel
+                </Button>
+              </SheetFooter>
+            </>
+          )}
+          {providerDraft !== null && (
+            <>
+              <SheetHeader className="border-b pe-12">
+                <SheetTitle className="break-all">
+                  Provider publication for <bdi>{selected}</bdi>
+                </SheetTitle>
+                <SheetDescription>
+                  Preview does not contact the provider. Publish performs the
+                  displayed external change and verifies readback.
+                </SheetDescription>
+              </SheetHeader>
+              <div className="flex-1 space-y-6 overflow-y-auto p-4">
+                {status}
+                <form
+                  className="space-y-4"
+                  onInvalidCapture={onInvalid}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setKey(crypto.randomUUID());
+                    void run(
+                      {
+                        action: "provider-preview",
+                        id: selected,
+                        draft: providerDraft,
+                      },
+                      setProviderPreview,
+                    );
+                  }}
+                >
+                  <SchemaSections
+                    name="provider-draft"
+                    schema={view.providerSchema as FormSchema}
+                    value={providerDraft}
+                    disabled={busy}
+                    onChange={(value) => {
+                      setProviderDraft(value);
+                      setProviderPreview(null);
+                    }}
+                  />
+                  <Button disabled={busy}>Preview provider change</Button>
+                </form>
+                {providerPreview && (
+                  <section className="space-y-3 border-t pt-4">
+                    <h3 className="font-semibold">
+                      Publish this provider change?
+                    </h3>
+                    <RecordSummary value={providerPreview.preview} />
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        disabled={busy}
+                        onClick={() =>
+                          void run(
+                            {
+                              action: "provider-publish",
+                              key,
+                              preview: providerPreview.preview,
+                              hash: providerPreview.hash,
+                            },
+                            () => setProviderPreview(null),
+                          )
+                        }
+                      >
+                        Publish to provider and verify
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setProviderPreview(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </section>
+                )}
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+      <AlertDialog
+        open={pendingDiscard !== null}
+        onOpenChange={(open) => !open && setPendingDiscard(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Discard unsaved draft changes?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your edits to this catalog draft have not been saved.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep editing</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                const next = pendingDiscard;
+                setPendingDiscard(null);
+                next?.();
+              }}
+            >
+              Discard changes
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {refund && (
         <form
           className="space-y-3 rounded-lg border p-4"

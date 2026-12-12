@@ -6,6 +6,8 @@ import {
   SchemaFields,
   initialValue,
   parseSchemaNumber,
+  schemaSections,
+  setIn,
   type FormSchema,
 } from "../src/components/commerce/schema-fields";
 
@@ -79,4 +81,56 @@ test("SchemaFields respects optional number fields and numeric initialValue", ()
   );
   assert.match(html, /type="number"[^>]*value=""/);
   assert.doesNotMatch(html, /required=/);
+});
+
+test("schemaSections groups a catalog variant into folding sections without losing fields", () => {
+  const variant: FormSchema = {
+    type: "object",
+    properties: {
+      kind: { type: "string", const: "consumption" },
+      terms: {
+        type: "object",
+        properties: {
+          identity: {
+            type: "object",
+            properties: { id: { type: "string" } },
+          },
+          credits: { type: "integer" },
+          entitlementDays: {
+            anyOf: [{ type: "integer" }, { type: "null" }],
+          },
+          allowances: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { category: { type: "string" } },
+            },
+          },
+          offerIds: { type: "array", items: { type: "string" } },
+        },
+        required: ["identity", "credits", "allowances"],
+      },
+      eligibility: {
+        type: "object",
+        properties: { firstPurchaseOnly: { type: "boolean" } },
+      },
+    },
+  };
+  const sections = schemaSections(variant, { skipKind: true });
+  assert.deepEqual(
+    sections.map((s) => [s.key, s.fields.map((f) => f.path.join("."))]),
+    [
+      ["terms.identity", ["terms.identity"]],
+      ["terms", ["terms.credits", "terms.entitlementDays", "terms.offerIds"]],
+      ["terms.allowances", ["terms.allowances"]],
+      ["eligibility", ["eligibility.firstPurchaseOnly"]],
+    ],
+  );
+  assert.equal(sections[1].fields[1].required, false);
+  assert.equal(sections[2].fields[0].bare, true);
+  // Without skipKind the kind stays reachable in a General section.
+  assert.deepEqual(schemaSections(variant)[0].fields[0].path, ["kind"]);
+  assert.deepEqual(setIn({ a: { b: 1, c: 2 } }, ["a", "b"], 3), {
+    a: { b: 3, c: 2 },
+  });
 });

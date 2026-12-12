@@ -31,7 +31,15 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 - **Commerce administration**: catalog and provider forms use readable labels with
   units and a one-sentence help per field; amounts show their major-unit value and
   Unix times their UTC date beside the stored number. Refunding credits asks for
-  confirmation, and each listed record shows its key values above the raw record.
+  confirmation, and each listed record shows its key values; its full record opens
+  from a Details button as labelled values with the exact JSON (and a Copy button)
+  behind "Show exact JSON". Catalog drafts and provider changes open in a side panel
+  (full width on phones) with one folding section per group of the form, flat rows
+  for lists such as revision allowances, and a confirmation before unsaved draft
+  edits are discarded. Publication previews show readable values and tables instead
+  of raw JSON, with Publish and Cancel. Switching tabs closes open panels, clears
+  the status message, keeps each tab's account filter separate and records the tab
+  in the address so a reload stays on it.
 - **Administration menu** is a side menu: on `/admin` the application side menu shows
   the administrator pages in their groups (Overview, Commerce, People, AI, System and
   More) with a link back to the application. Administrators also get an

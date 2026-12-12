@@ -1,5 +1,6 @@
 "use client";
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
@@ -106,6 +107,268 @@ function SchemaNumberInput({
     />
   );
 }
+/** Index of the union variant that matches the value (kind, null or JSON type). */
+export function variantIndex(choices: FormSchema[], value: unknown) {
+  return Math.max(
+    0,
+    choices.findIndex((c) =>
+      c.type === "null"
+        ? value === null
+        : c.properties?.kind?.const !== undefined
+          ? (value as { kind?: unknown })?.kind === c.properties.kind.const
+          : c.type === typeof value ||
+            (c.type === "object" &&
+              value !== null &&
+              typeof value === "object"),
+    ),
+  );
+}
+/** Objects, unions of objects and arrays of objects get their own heading or section. */
+export function isComplexSchema(schema: FormSchema): boolean {
+  const union = schema.oneOf ?? schema.anyOf;
+  if (union) return union.some((v) => v.type === "object");
+  if (schema.type === "object") return true;
+  if (schema.type === "array")
+    return Boolean(schema.items && isComplexSchema(schema.items));
+  return !schema.type || Boolean(schema.$ref);
+}
+export type SchemaSectionField = {
+  /** Property names from the form's root value to this field. */
+  path: string[];
+  schema: FormSchema;
+  required: boolean;
+  /** The section heading already names this field, so it renders without its own. */
+  bare: boolean;
+};
+export type SchemaSection = {
+  key: string;
+  name: string;
+  fields: SchemaSectionField[];
+};
+/**
+ * Folding sections for an object schema, derived from its properties: each nested
+ * object's simple values form one section, and each of its objects, unions and lists
+ * of objects gets its own. Simple root values go first under "General".
+ */
+export function schemaSections(
+  schema: FormSchema,
+  { skipKind = false }: { skipKind?: boolean } = {},
+): SchemaSection[] {
+  const sections: SchemaSection[] = [];
+  const general: SchemaSection = {
+    key: "general",
+    name: "General",
+    fields: [],
+  };
+  const needed = (parent: FormSchema, key: string) =>
+    parent.required ? parent.required.includes(key) : true;
+  for (const [key, child] of Object.entries(schema.properties ?? {})) {
+    if (skipKind && key === "kind" && child.const !== undefined) continue;
+    if (!isComplexSchema(child)) {
+      if (!general.fields.length) sections.push(general);
+      general.fields.push({
+        path: [key],
+        schema: child,
+        required: needed(schema, key),
+        bare: false,
+      });
+    } else if (child.type === "object" && child.properties) {
+      let simple: SchemaSection | undefined;
+      for (const [name, grand] of Object.entries(child.properties)) {
+        const field = {
+          path: [key, name],
+          schema: grand,
+          required: needed(child, name),
+        };
+        if (isComplexSchema(grand))
+          sections.push({
+            key: `${key}.${name}`,
+            name,
+            fields: [{ ...field, bare: true }],
+          });
+        else {
+          if (!simple) {
+            simple = { key, name: key, fields: [] };
+            sections.push(simple);
+          }
+          simple.fields.push({ ...field, bare: false });
+        }
+      }
+    } else
+      sections.push({
+        key,
+        name: key,
+        fields: [
+          {
+            path: [key],
+            schema: child,
+            required: needed(schema, key),
+            bare: true,
+          },
+        ],
+      });
+  }
+  return sections;
+}
+const getIn = (value: unknown, path: string[]) =>
+  path.reduce<unknown>(
+    (v, key) =>
+      v && typeof v === "object"
+        ? (v as Record<string, unknown>)[key]
+        : undefined,
+    value,
+  );
+/** A copy of `value` with the property at `path` replaced. */
+export function setIn(value: unknown, path: string[], next: unknown): unknown {
+  if (!path.length) return next;
+  const object =
+    value && typeof value === "object"
+      ? (value as Record<string, unknown>)
+      : {};
+  const [key, ...rest] = path;
+  return { ...object, [key]: setIn(object[key], rest, next) };
+}
+const selectClass = "h-10 w-full rounded-md border bg-background px-3";
+/**
+ * A schema form split into folding sections, one open at a time. Collapsed sections
+ * stay mounted, so form validation still reaches them; the caller's form opens the
+ * section holding the first invalid field (see `openInvalidSection`).
+ */
+export function SchemaSections({
+  schema,
+  value,
+  onChange,
+  disabled = false,
+  name,
+  extra = [],
+}: {
+  schema: FormSchema;
+  value: unknown;
+  onChange: (value: unknown) => void;
+  disabled?: boolean;
+  /** Groups the sections so opening one closes the others. */
+  name: string;
+  /** Caller-rendered sections appended after the generated ones. */
+  extra?: { key: string; title: string; content: ReactNode }[];
+}) {
+  const id = useId();
+  const choices = schema.oneOf ?? schema.anyOf;
+  const selected = choices ? variantIndex(choices, value) : 0;
+  const root = choices ? choices[selected] : schema;
+  const sections = schemaSections(root, { skipKind: Boolean(choices) });
+  const field = (f: SchemaSectionField) => {
+    const key = f.path[f.path.length - 1];
+    return (
+      <div
+        key={f.path.join(".")}
+        className={isComplexSchema(f.schema) ? "sm:col-span-2" : undefined}
+      >
+        <SchemaFields
+          schema={f.schema}
+          value={getIn(value, f.path)}
+          label={key}
+          bare={f.bare}
+          required={f.required}
+          disabled={disabled}
+          note={companion(
+            key,
+            (getIn(value, f.path.slice(0, -1)) ?? {}) as Record<
+              string,
+              unknown
+            >,
+          )}
+          onChange={(next) => onChange(setIn(value, f.path, next))}
+        />
+      </div>
+    );
+  };
+  const body = (section: SchemaSection) => {
+    const help =
+      section.fields.length === 1 && section.fields[0].bare
+        ? commerceFieldHelp(section.name)
+        : undefined;
+    return (
+      <div className="grid gap-4 pb-4 sm:grid-cols-2">
+        {help && (
+          <p className="text-sm text-muted-foreground sm:col-span-2">{help}</p>
+        )}
+        {section.fields.map(field)}
+      </div>
+    );
+  };
+  const all = [
+    ...sections.map((s) => ({
+      key: s.key,
+      title: s.key === "general" ? "General" : commerceFieldLabel(s.name),
+      content: body(s),
+    })),
+    ...extra.map((e) => ({
+      ...e,
+      content: <div className="space-y-4 pb-4">{e.content}</div>,
+    })),
+  ];
+  return (
+    <fieldset disabled={disabled} className="space-y-4">
+      {choices && (
+        <div className="space-y-2">
+          <FieldLabel htmlFor={id}>Kind</FieldLabel>
+          <select
+            id={id}
+            className={selectClass}
+            value={selected}
+            onChange={(e) =>
+              onChange(initialValue(choices[Number(e.target.value)]))
+            }
+          >
+            {choices.map((c, i) => (
+              <option key={i} value={i}>
+                {String(c.properties?.kind?.const ?? c.type ?? "Value")}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      {all.length === 1 ? (
+        all[0].content
+      ) : (
+        <div className="border-t">
+          {all.map((section, index) => (
+            <details
+              key={section.key}
+              name={name}
+              open={index === 0}
+              className="group border-b"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 py-3 font-medium [&::-webkit-details-marker]:hidden">
+                {section.title}
+                <ChevronDown
+                  aria-hidden
+                  className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                />
+              </summary>
+              {section.content}
+            </details>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+/**
+ * For a form's `onInvalidCapture`: opens the collapsed section that holds the first
+ * invalid field so the browser can focus it and show its message.
+ */
+export function openInvalidSection() {
+  let opened = false;
+  return (event: { target: EventTarget }) => {
+    if (opened || !(event.target instanceof HTMLElement)) return;
+    opened = true;
+    // reportValidity fires every invalid event synchronously; the next check starts fresh.
+    queueMicrotask(() => (opened = false));
+    const section = event.target.closest("details");
+    if (section && !section.open) section.open = true;
+  };
+}
 export function SchemaFields({
   schema,
   value,
@@ -116,6 +379,9 @@ export function SchemaFields({
   describe = true,
   disabled = false,
   required = true,
+  bare = false,
+  row = false,
+  inUnion = false,
 }: {
   schema: FormSchema;
   value: unknown;
@@ -131,6 +397,12 @@ export function SchemaFields({
   disabled?: boolean;
   /** Whether a scalar number box must be filled before saving. */
   required?: boolean;
+  /** A surrounding heading already names this value: no own heading or label. */
+  bare?: boolean;
+  /** Lay an object's fields out side by side (list rows). */
+  row?: boolean;
+  /** Inside a union whose select already shows the variant's kind. */
+  inUnion?: boolean;
 }) {
   const id = useId();
   const noteId = `${id}-note`;
@@ -145,59 +417,69 @@ export function SchemaFields({
     </p>
   );
   const child = { describe, disabled };
+  const legend = !bare && (
+    <legend className="mb-2 flex items-center gap-1 text-sm font-medium">
+      {text}
+      {helpTip}
+    </legend>
+  );
   const choices = schema.oneOf ?? schema.anyOf;
   if (choices) {
-    const selected = Math.max(
-      0,
-      choices.findIndex((c) =>
-        c.type === "null"
-          ? value === null
-          : c.properties?.kind?.const !== undefined
-            ? (value as { kind?: unknown })?.kind === c.properties.kind.const
-            : c.type === typeof value ||
-              (c.type === "object" &&
-                value !== null &&
-                typeof value === "object"),
-      ),
-    );
-    // Help is shown once, by the chosen variant below.
+    const selected = variantIndex(choices, value);
+    const variant = choices[selected];
+    const inline = !isComplexSchema(variant);
+    // Help is shown once, by this heading; the chosen variant renders bare.
     return (
-      <fieldset disabled={disabled} className="space-y-3 rounded-lg border p-3">
-        <legend className="px-1 text-sm font-medium">{text}</legend>
-        <FieldLabel htmlFor={id}>Kind</FieldLabel>
-        <select
-          id={id}
-          className="h-10 w-full rounded-md border bg-background px-3"
-          value={selected}
-          onChange={(e) =>
-            onChange(initialValue(choices[Number(e.target.value)]))
-          }
+      <fieldset disabled={disabled} className="min-w-0">
+        {legend}
+        <div
+          className={inline ? "flex flex-wrap items-end gap-2" : "space-y-3"}
         >
-          {choices.map((c, i) => (
-            <option key={i} value={i}>
-              {String(
-                c.properties?.kind?.const ??
-                  (c.type === "null"
-                    ? "None / no expiry"
-                    : (c.type ?? "Value")),
-              )}
-            </option>
-          ))}
-        </select>
-        <SchemaFields
-          schema={choices[selected]}
-          value={value}
-          onChange={onChange}
-          label={label}
-          title={title}
-          note={note}
-          {...child}
-        />
+          <div className={inline ? "w-36 space-y-2" : "space-y-2"}>
+            <FieldLabel htmlFor={id}>Kind</FieldLabel>
+            <select
+              id={id}
+              className={selectClass}
+              value={selected}
+              onChange={(e) =>
+                onChange(initialValue(choices[Number(e.target.value)]))
+              }
+            >
+              {choices.map((c, i) => (
+                <option key={i} value={i}>
+                  {String(
+                    c.properties?.kind?.const ??
+                      (c.type === "null"
+                        ? "None / no expiry"
+                        : (c.type ?? "Value")),
+                  )}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={inline ? "min-w-32 flex-1" : undefined}>
+            <SchemaFields
+              schema={variant}
+              value={value}
+              onChange={onChange}
+              label={label}
+              title={title ?? text}
+              note={note}
+              bare
+              inUnion
+              {...child}
+            />
+          </div>
+        </div>
       </fieldset>
     );
   }
   if (schema.const !== undefined || schema.type === "null")
-    return (
+    return bare ? (
+      <p className="flex h-10 items-center text-sm text-muted-foreground">
+        {String(schema.const ?? "None")}
+      </p>
+    ) : (
       <div className="flex items-center gap-1 text-sm text-muted-foreground">
         <p>
           {text}: {String(schema.const ?? "None")}
@@ -211,49 +493,70 @@ export function SchemaFields({
         ? (value as Record<string, unknown>)
         : {};
     return (
-      <fieldset
-        disabled={disabled}
-        className="grid gap-3 rounded-lg border p-3"
-      >
-        <legend className="flex items-center gap-1 px-1 text-sm font-medium">
-          {text}
-          {helpTip}
-        </legend>
-        {Object.entries(schema.properties).map(([key, item]) => (
-          <SchemaFields
-            key={key}
-            schema={item}
-            value={object[key]}
-            label={key}
-            note={describe ? companion(key, object) : undefined}
-            required={schema.required ? schema.required.includes(key) : true}
-            {...child}
-            onChange={(next) => onChange({ ...object, [key]: next })}
-          />
-        ))}
+      <fieldset disabled={disabled} className="min-w-0">
+        {legend}
+        <div
+          className={
+            row
+              ? "grid flex-1 grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] items-end gap-2"
+              : "grid gap-4 sm:grid-cols-2"
+          }
+        >
+          {Object.entries(schema.properties)
+            // The union's select already shows and sets the variant's kind.
+            .filter(
+              ([key, item]) =>
+                !(inUnion && key === "kind" && item.const !== undefined),
+            )
+            .map(([key, item]) => (
+              <div
+                key={key}
+                className={isComplexSchema(item) ? "col-span-full" : "min-w-0"}
+              >
+                <SchemaFields
+                  schema={item}
+                  value={object[key]}
+                  label={key}
+                  note={describe ? companion(key, object) : undefined}
+                  required={
+                    schema.required ? schema.required.includes(key) : true
+                  }
+                  {...child}
+                  onChange={(next) => onChange({ ...object, [key]: next })}
+                />
+              </div>
+            ))}
+        </div>
       </fieldset>
     );
   }
   if (schema.type === "array" && schema.items) {
     const items = Array.isArray(value) ? value : [];
+    const objects = schema.items.type === "object" && schema.items.properties;
     return (
-      <fieldset disabled={disabled} className="space-y-3 rounded-lg border p-3">
-        <legend className="flex items-center gap-1 px-1 text-sm font-medium">
-          {text}
-          {helpTip}
-        </legend>
+      <fieldset disabled={disabled} className="min-w-0 space-y-2">
+        {legend}
         {items.map((item, index) => (
-          <div className="space-y-2" key={index}>
-            <SchemaFields
-              schema={schema.items!}
-              value={item}
-              label={label}
-              title={`${text} ${index + 1}`}
-              {...child}
-              onChange={(next) =>
-                onChange(items.map((old, i) => (i === index ? next : old)))
-              }
-            />
+          <div
+            role="group"
+            aria-label={`${text} ${index + 1}`}
+            className="flex flex-wrap items-end gap-2 border-b pb-2"
+            key={index}
+          >
+            <div className="min-w-0 flex-1">
+              <SchemaFields
+                schema={schema.items!}
+                value={item}
+                label={label}
+                title={`${text} ${index + 1}`}
+                bare
+                row={Boolean(objects)}
+                {...child}
+                onChange={(next) =>
+                  onChange(items.map((old, i) => (i === index ? next : old)))
+                }
+              />
+            </div>
             <Button
               type="button"
               variant="outline"
@@ -273,21 +576,24 @@ export function SchemaFields({
       </fieldset>
     );
   }
-  const labelRow = (suffix = "") => (
-    <div className="flex items-center gap-1">
-      <FieldLabel htmlFor={id}>
-        {text}
-        {suffix}
-      </FieldLabel>
-      {helpTip}
-    </div>
-  );
+  const labelRow = (suffix = "") =>
+    !bare && (
+      <div className="flex items-center gap-1">
+        <FieldLabel htmlFor={id}>
+          {text}
+          {suffix}
+        </FieldLabel>
+        {helpTip}
+      </div>
+    );
+  const named = bare ? { "aria-label": text } : {};
   if (!schema.type || schema.type === "object" || schema.$ref)
     return (
       <div className="space-y-2">
         {labelRow(" (JSON)")}
         <Textarea
           id={id}
+          {...(bare ? { "aria-label": `${text} (JSON)` } : {})}
           disabled={disabled}
           key={JSON.stringify(value)}
           defaultValue={JSON.stringify(value ?? {}, null, 2)}
@@ -309,8 +615,9 @@ export function SchemaFields({
         {labelRow()}
         <select
           id={id}
+          {...named}
           disabled={disabled}
-          className="h-10 w-full rounded-md border bg-background px-3"
+          className={selectClass}
           value={String(value ?? "")}
           onChange={(e) => onChange(e.target.value)}
         >
@@ -324,7 +631,7 @@ export function SchemaFields({
     );
   if (schema.type === "boolean")
     return (
-      <div className="flex items-center gap-1">
+      <div className="flex h-10 items-center gap-1">
         <FieldLabel className="flex items-center gap-2" htmlFor={id}>
           <input
             id={id}
@@ -335,7 +642,7 @@ export function SchemaFields({
           />
           {text}
         </FieldLabel>
-        {helpTip}
+        {!bare && helpTip}
       </div>
     );
   const isNumber = schema.type === "integer" || schema.type === "number";
@@ -345,6 +652,7 @@ export function SchemaFields({
       {isNumber ? (
         <SchemaNumberInput
           id={id}
+          {...named}
           disabled={disabled}
           required={required}
           aria-describedby={noteText ? noteId : undefined}
@@ -362,6 +670,7 @@ export function SchemaFields({
       ) : (
         <Input
           id={id}
+          {...named}
           disabled={disabled}
           aria-describedby={noteText ? noteId : undefined}
           type="text"
