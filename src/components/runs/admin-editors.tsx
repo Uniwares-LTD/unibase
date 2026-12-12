@@ -98,6 +98,16 @@ export function HelpTip({
             type="button"
             aria-label={`About ${label}`}
             onClick={() => setOpen(true)}
+            onFocus={(event) => {
+              // Open on focus the user chose, not on a dialog's initial focus.
+              // preventDefault skips Radix's own open-on-focus handler.
+              const dialog = event.currentTarget.closest('[role="dialog"]');
+              if (
+                !event.currentTarget.matches(":focus-visible") ||
+                (dialog && !dialog.contains(event.relatedTarget as Node | null))
+              )
+                event.preventDefault();
+            }}
             className="rounded-full p-1 text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
           >
             <Info className="size-4" aria-hidden />
