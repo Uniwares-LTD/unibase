@@ -153,58 +153,64 @@ export default async function ReportsPage({
   return (
     <PageMessages path="/admin/reports">
       <div className="page-stack">
-        <PageHeader
-          title="Reports"
-          description="Filter recorded application events and administrator changes."
-        />
-        <AdminTabs
-          label="Report kinds"
-          current={filters.kind}
-          tabs={[
-            {
-              id: "runtime",
-              label: "Runtime logs",
-              href: "/admin/reports?kind=runtime",
-            },
-            {
-              id: "audit",
-              label: "Admin audit",
-              href: "/admin/reports?kind=audit",
-            },
-          ]}
-        />
-        <p className="text-sm text-muted-foreground">
-          {filters.kind === "runtime"
-            ? "Application events from the last 30 days."
-            : "Permanent record of administrator changes."}
-        </p>
-        {stats.length > 0 && (
-          <section
-            aria-label="Totals for the current filters"
-            className="grid grid-cols-3 gap-3 sm:max-w-xl"
-          >
-            {stats.map(([label, value, severity]) => (
-              <Card key={label} className="gap-1 py-3">
-                <CardContent className="px-4">
-                  <p className="text-sm text-muted-foreground">{label}</p>
-                  <p className="text-2xl font-semibold tabular-nums">
-                    {severity && filters.severity !== severity ? (
-                      <Link
-                        className="underline-offset-4 hover:underline"
-                        href={reportHref({ severity, page: undefined })}
-                        aria-label={`${format.number(value)} ${label.toLowerCase()}: show only these`}
-                      >
-                        {format.number(value)}
-                      </Link>
-                    ) : (
-                      format.number(value)
-                    )}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
-          </section>
-        )}
+        {/* Header text at the start; on wide screens the totals sit at the end, their
+            top on the title's top. Narrower screens put them under the text. */}
+        <div className="grid gap-(--page-gap) lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+          <div className="page-stack">
+            <PageHeader
+              title="Reports"
+              description="Filter recorded application events and administrator changes."
+            />
+            <AdminTabs
+              label="Report kinds"
+              current={filters.kind}
+              tabs={[
+                {
+                  id: "runtime",
+                  label: "Runtime logs",
+                  href: "/admin/reports?kind=runtime",
+                },
+                {
+                  id: "audit",
+                  label: "Admin audit",
+                  href: "/admin/reports?kind=audit",
+                },
+              ]}
+            />
+            <p className="text-sm text-muted-foreground">
+              {filters.kind === "runtime"
+                ? "Application events from the last 30 days."
+                : "Permanent record of administrator changes."}
+            </p>
+          </div>
+          {stats.length > 0 && (
+            <section
+              aria-label="Totals for the current filters"
+              className="grid grid-cols-3 gap-2 lg:auto-cols-[minmax(6.5rem,auto)] lg:grid-flow-col lg:grid-cols-none"
+            >
+              {stats.map(([label, value, severity]) => (
+                <Card key={label} className="gap-0 py-2">
+                  <CardContent className="px-3">
+                    <p className="text-xs text-muted-foreground">{label}</p>
+                    <p className="text-xl font-semibold tabular-nums">
+                      {severity && filters.severity !== severity ? (
+                        <Link
+                          className="underline-offset-4 hover:underline"
+                          href={reportHref({ severity, page: undefined })}
+                          aria-label={`${format.number(value)} ${label.toLowerCase()}: show only these`}
+                        >
+                          {format.number(value)}
+                        </Link>
+                      ) : (
+                        format.number(value)
+                      )}
+                    </p>
+                  </CardContent>
+                </Card>
+              ))}
+            </section>
+          )}
+        </div>
         <Card>
           <CardHeader>
             <CardTitle>Filters</CardTitle>
@@ -376,7 +382,7 @@ export default async function ReportsPage({
                   description="Adjust the filters or return to the latest records."
                 />
               )}
-              <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4 text-sm">
+              <div className="border-t pt-4 text-sm">
                 {filters.cursor ? (
                   // Older links that carry a cursor keep working.
                   <nav aria-label="Pages" className="flex flex-wrap gap-2">
@@ -392,17 +398,26 @@ export default async function ReportsPage({
                     )}
                   </nav>
                 ) : (
+                  // Start: First, Newer; middle: the page; end: Older, Last. Where one
+                  // line does not fit, the page label moves above the two link pairs.
                   <nav
                     aria-label="Pages"
-                    className="flex flex-wrap items-center gap-2"
+                    className="grid grid-cols-2 items-center gap-2 min-[26rem]:grid-cols-[1fr_auto_1fr]"
                   >
-                    {pageLink("First", 1, page > 1)}
-                    {pageLink("Newer", page - 1, page > 1)}
-                    <span aria-current="page" className="px-1">
+                    <div className="flex gap-2">
+                      {pageLink("First", 1, page > 1)}
+                      {pageLink("Newer", page - 1, page > 1)}
+                    </div>
+                    <span
+                      aria-current="page"
+                      className="col-span-2 row-start-1 text-center whitespace-nowrap min-[26rem]:col-span-1 min-[26rem]:row-start-auto"
+                    >
                       Page {format.number(page)} of {format.number(pageCount)}
                     </span>
-                    {pageLink("Older", page + 1, page < pageCount)}
-                    {pageLink("Last", pageCount, page < pageCount)}
+                    <div className="flex justify-end gap-2">
+                      {pageLink("Older", page + 1, page < pageCount)}
+                      {pageLink("Last", pageCount, page < pageCount)}
+                    </div>
                   </nav>
                 )}
               </div>

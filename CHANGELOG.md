@@ -44,8 +44,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   a catalog's product type is labelled "Product type" rather than Google Play's, and
   each revision allowance row fits on one line with its kind select beside the value.
 - **Reports pages**: results show numbered pages (First, Newer, "Page 2 of 50",
-  Older, Last, plus arrow buttons beside the results title), and tiles under the
-  page description show the records, errors and warnings for the applied filters
+  Older, Last, plus arrow buttons beside the results title), and compact tiles beside
+  the page header (under it on narrow screens) show the records, errors and warnings for the applied filters
   (audit shows records only); the error and warning tiles open that severity. The report filters accept an optional `page`;
   cursors keep working for older links and API callers, and both together are
   refused. Event and severity apply as soon as they change, active filters show as
