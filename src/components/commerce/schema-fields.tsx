@@ -228,6 +228,9 @@ export function setIn(value: unknown, path: string[], next: unknown): unknown {
   const [key, ...rest] = path;
   return { ...object, [key]: setIn(object[key], rest, next) };
 }
+// Name of the object holding a section's own property ("terms" for "terms.identity").
+const sectionParent = (section: SchemaSection) =>
+  section.key.includes(".") ? section.key.split(".")[0] : undefined;
 const selectClass = "h-10 w-full rounded-md border bg-background px-3";
 /**
  * A schema form split into folding sections, one open at a time. Collapsed sections
@@ -267,6 +270,7 @@ export function SchemaSections({
           schema={f.schema}
           value={getIn(value, f.path)}
           label={key}
+          parent={f.path[f.path.length - 2]}
           bare={f.bare}
           required={f.required}
           disabled={disabled}
@@ -285,7 +289,7 @@ export function SchemaSections({
   const body = (section: SchemaSection) => {
     const help =
       section.fields.length === 1 && section.fields[0].bare
-        ? commerceFieldHelp(section.name)
+        ? commerceFieldHelp(section.name, sectionParent(section))
         : undefined;
     return (
       <div className="grid gap-4 pb-4 sm:grid-cols-2">
@@ -299,7 +303,10 @@ export function SchemaSections({
   const all = [
     ...sections.map((s) => ({
       key: s.key,
-      title: s.key === "general" ? "General" : commerceFieldLabel(s.name),
+      title:
+        s.key === "general"
+          ? "General"
+          : commerceFieldLabel(s.name, sectionParent(s)),
       content: body(s),
     })),
     ...extra.map((e) => ({
@@ -381,7 +388,9 @@ export function SchemaFields({
   required = true,
   bare = false,
   row = false,
+  compact = false,
   inUnion = false,
+  parent,
 }: {
   schema: FormSchema;
   value: unknown;
@@ -403,13 +412,20 @@ export function SchemaFields({
   row?: boolean;
   /** Inside a union whose select already shows the variant's kind. */
   inUnion?: boolean;
+  /** A cell of a list row: a union puts its kind select beside its value. */
+  compact?: boolean;
+  /** Name of the object holding this property, for labels that depend on it. */
+  parent?: string;
 }) {
   const id = useId();
   const noteId = `${id}-note`;
   const text =
-    title ?? (describe ? commerceFieldLabel(label) : codeNameLabel(label));
+    title ??
+    (describe ? commerceFieldLabel(label, parent) : codeNameLabel(label));
   const help =
-    title === undefined && describe ? commerceFieldHelp(label) : undefined;
+    title === undefined && describe
+      ? commerceFieldHelp(label, parent)
+      : undefined;
   const helpTip = help && <HelpTip label={text}>{help}</HelpTip>;
   const noteText = note && (
     <p id={noteId} className="text-sm text-muted-foreground">
@@ -428,18 +444,35 @@ export function SchemaFields({
     const selected = variantIndex(choices, value);
     const variant = choices[selected];
     const inline = !isComplexSchema(variant);
+    // In a list row the select sits beside the value, named by the heading.
+    const tight = compact && inline;
     // Help is shown once, by this heading; the chosen variant renders bare.
     return (
       <fieldset disabled={disabled} className="min-w-0">
         {legend}
         <div
-          className={inline ? "flex flex-wrap items-end gap-2" : "space-y-3"}
+          className={
+            tight
+              ? "flex items-end gap-2"
+              : inline
+                ? "flex flex-wrap items-end gap-2"
+                : "space-y-3"
+          }
         >
-          <div className={inline ? "w-36 space-y-2" : "space-y-2"}>
-            <FieldLabel htmlFor={id}>Kind</FieldLabel>
+          <div
+            className={
+              tight ? "w-24 shrink-0" : inline ? "w-36 space-y-2" : "space-y-2"
+            }
+          >
+            {!tight && <FieldLabel htmlFor={id}>Kind</FieldLabel>}
             <select
               id={id}
-              className={selectClass}
+              aria-label={tight ? `Kind of ${text}` : undefined}
+              className={
+                tight
+                  ? "h-10 w-full rounded-md border bg-background px-2"
+                  : selectClass
+              }
               value={selected}
               onChange={(e) =>
                 onChange(initialValue(choices[Number(e.target.value)]))
@@ -457,7 +490,11 @@ export function SchemaFields({
               ))}
             </select>
           </div>
-          <div className={inline ? "min-w-32 flex-1" : undefined}>
+          <div
+            className={
+              tight ? "min-w-0 flex-1" : inline ? "min-w-32 flex-1" : undefined
+            }
+          >
             <SchemaFields
               schema={variant}
               value={value}
@@ -492,13 +529,22 @@ export function SchemaFields({
       value && typeof value === "object"
         ? (value as Record<string, unknown>)
         : {};
+    const props = Object.values(schema.properties);
+    // A row of simple values stays on one line from the small breakpoint up.
+    const flat = row && !props.some(isComplexSchema);
+    const cell = (item: FormSchema) =>
+      isComplexSchema(item)
+        ? "basis-full"
+        : (item.oneOf ?? item.anyOf)
+          ? "min-w-0 flex-[1.6] basis-44"
+          : "min-w-0 flex-1 basis-28";
     return (
       <fieldset disabled={disabled} className="min-w-0">
         {legend}
         <div
           className={
             row
-              ? "grid flex-1 grid-cols-[repeat(auto-fit,minmax(8rem,1fr))] items-end gap-2"
+              ? `flex flex-1 flex-wrap items-end gap-2${flat ? " sm:flex-nowrap" : ""}`
               : "grid gap-4 sm:grid-cols-2"
           }
         >
@@ -511,12 +557,20 @@ export function SchemaFields({
             .map(([key, item]) => (
               <div
                 key={key}
-                className={isComplexSchema(item) ? "col-span-full" : "min-w-0"}
+                className={
+                  row
+                    ? cell(item)
+                    : isComplexSchema(item)
+                      ? "col-span-full"
+                      : "min-w-0"
+                }
               >
                 <SchemaFields
                   schema={item}
                   value={object[key]}
                   label={key}
+                  parent={label}
+                  compact={row}
                   note={describe ? companion(key, object) : undefined}
                   required={
                     schema.required ? schema.required.includes(key) : true
@@ -540,7 +594,7 @@ export function SchemaFields({
           <div
             role="group"
             aria-label={`${text} ${index + 1}`}
-            className="flex flex-wrap items-end gap-2 border-b pb-2"
+            className="flex flex-wrap items-end gap-2 border-b pb-2 sm:flex-nowrap"
             key={index}
           >
             <div className="min-w-0 flex-1">

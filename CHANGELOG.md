@@ -40,6 +40,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   of raw JSON, with Publish and Cancel. Switching tabs closes open panels, clears
   the status message, keeps each tab's account filter separate and records the tab
   in the address so a reload stays on it.
+  Generated labels are sentence case with acronyms kept ("Execution profile ID"),
+  a catalog's product type is labelled "Product type" rather than Google Play's, and
+  each revision allowance row fits on one line with its kind select beside the value.
 - **Reports pages**: results show numbered pages (First, Newer, "Page 2 of 50",
   Older, Last) and totals for the applied filters ("1,240 records · 12 errors · 30
   warnings"; audit shows records only). The report filters accept an optional `page`;

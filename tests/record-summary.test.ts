@@ -50,3 +50,22 @@ test("summarizeRecord labels values, formats money and tabulates allowances", ()
   assert.equal(summaryText(true), "Yes");
   assert.deepEqual(summarizeRecord([]), { kind: "text", text: "None" });
 });
+
+test("summary labels follow the holding object and sentence case", () => {
+  const summary = summarizeRecord({
+    terms: { productType: "booklet", productSchemaVersion: 1 },
+    fields: { executionProfileId: "x", includeCover: true },
+  });
+  assert.equal(summary.kind, "fields");
+  if (summary.kind !== "fields") return;
+  const labels = (v: (typeof summary.items)[number]["value"]) =>
+    v.kind === "fields" ? v.items.map((i) => i.label) : [];
+  assert.deepEqual(labels(summary.items[0].value), [
+    "Product type",
+    "Product schema version",
+  ]);
+  assert.deepEqual(labels(summary.items[1].value), [
+    "Execution profile ID",
+    "Include cover",
+  ]);
+});

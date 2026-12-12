@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  codeNameLabel,
   commerceFieldHelp,
   commerceFieldLabel,
   formatMinorUnits,
@@ -12,7 +13,7 @@ const plain = (v: string | undefined) => v?.replace(/\s/g, " ");
 test("commerce labels map known names and fall back to the generated title", () => {
   assert.equal(commerceFieldLabel("amountMinor"), "Amount (minor units)");
   assert.equal(commerceFieldLabel("kind"), "Kind");
-  assert.equal(commerceFieldLabel("someNewField"), "Some New Field");
+  assert.equal(commerceFieldLabel("someNewField"), "Some new field");
   assert.equal(
     commerceFieldLabel("Provider definition"),
     "Provider definition",
@@ -21,6 +22,26 @@ test("commerce labels map known names and fall back to the generated title", () 
     assert.equal(typeof commerceFieldLabel(name), "string");
     assert.equal(commerceFieldHelp(name), undefined);
   }
+});
+
+test("generated labels are sentence case with acronyms kept", () => {
+  assert.equal(codeNameLabel("executionProfileId"), "Execution profile ID");
+  assert.equal(codeNameLabel("maxPanelsPerPage"), "Max panels per page");
+  assert.equal(codeNameLabel("includeCover"), "Include cover");
+  assert.equal(codeNameLabel("accountUids"), "Account UIDs");
+  assert.equal(codeNameLabel("mcpURL"), "MCP URL");
+  assert.equal(codeNameLabel("tag"), "Tag");
+});
+
+test("the catalog's product type is not labelled as Google Play's", () => {
+  assert.equal(commerceFieldLabel("productType"), "Google Play product type");
+  assert.equal(commerceFieldLabel("productType", "terms"), "Product type");
+  assert.equal(
+    commerceFieldLabel("productSchemaVersion", "terms"),
+    "Product schema version",
+  );
+  assert.equal(commerceFieldHelp("productType", "terms"), undefined);
+  assert.ok(commerceFieldHelp("productType"));
 });
 
 test("minor units use the currency's own decimals", () => {

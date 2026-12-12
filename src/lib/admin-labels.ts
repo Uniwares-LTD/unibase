@@ -326,14 +326,47 @@ const commerceFields: Record<string, string> = {
   plans: "Plans",
   basePlanId: "Google Play base plan ID",
 };
-/** Generated title from a code name, e.g. "maxCredits" → "Max Credits". */
+// Words kept in capitals inside generated labels.
+const acronyms: Record<string, string> = {
+  id: "ID",
+  ids: "IDs",
+  uid: "UID",
+  uids: "UIDs",
+  url: "URL",
+  urls: "URLs",
+  api: "API",
+  ai: "AI",
+  mcp: "MCP",
+  iso: "ISO",
+  utc: "UTC",
+  json: "JSON",
+};
+/** Sentence-case label from a code name, e.g. "executionProfileId" → "Execution profile ID". */
 export function codeNameLabel(name: string) {
   return name
-    .replace(/([A-Z])/g, " $1")
-    .replace(/^./, (x) => x.toUpperCase())
-    .trim();
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .map((word, index) => {
+      const lower = word.toLowerCase();
+      if (Object.hasOwn(acronyms, lower)) return acronyms[lower];
+      if (word.length > 1 && word === word.toUpperCase()) return word;
+      return index === 0 ? lower[0].toUpperCase() + lower.slice(1) : lower;
+    })
+    .join(" ");
 }
-export function commerceFieldLabel(name: string) {
+// Names whose meaning depends on the object holding them, keyed "parent.name".
+// The catalog's terms.productType is the registered product, not Google Play's.
+const commerceContextFields: Record<string, string> = {
+  "terms.productType": "Product type",
+  "terms.productSchemaVersion": "Product schema version",
+};
+/** Label for a commerce property; `parent` is the name of the object holding it. */
+export function commerceFieldLabel(name: string, parent?: string) {
+  const context = `${parent}.${name}`;
+  if (parent && Object.hasOwn(commerceContextFields, context))
+    return commerceContextFields[context];
   return Object.hasOwn(commerceFields, name)
     ? commerceFields[name]
     : codeNameLabel(name);
@@ -401,7 +434,10 @@ const commerceHelp: Record<string, string> = {
   regionsVersion: "Google Play regions version sent with the product update.",
   basePlanId: "Base plan ID of the Google Play subscription.",
 };
-export function commerceFieldHelp(name: string) {
+export function commerceFieldHelp(name: string, parent?: string) {
+  // A context-specific name does not take the shared name's help.
+  if (parent && Object.hasOwn(commerceContextFields, `${parent}.${name}`))
+    return undefined;
   return Object.hasOwn(commerceHelp, name) ? commerceHelp[name] : undefined;
 }
 // Real ISO 4217 codes known to this runtime.

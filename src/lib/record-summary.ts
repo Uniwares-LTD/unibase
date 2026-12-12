@@ -14,8 +14,8 @@ export type SummaryItem = { key: string; label: string; value: SummaryValue };
 const plain = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === "object" && !Array.isArray(v);
 const scalar = (v: unknown) => v === null || typeof v !== "object";
-const labelOf = (key: string) =>
-  key === "_id" ? "Record ID" : commerceFieldLabel(key);
+const labelOf = (key: string, parent?: string) =>
+  key === "_id" ? "Record ID" : commerceFieldLabel(key, parent);
 
 /** Text for a single value: null is "None", a missing value "—". */
 export function summaryText(v: unknown): string {
@@ -42,7 +42,11 @@ function fieldText(key: string, object: Record<string, unknown>) {
  * Readable form of a stored record, using the same labels as the commerce forms.
  * Lists of flat objects become tables; nothing is dropped.
  */
-export function summarizeRecord(value: unknown): SummaryValue {
+export function summarizeRecord(
+  value: unknown,
+  /** Name of the property holding `value`, for labels that depend on it. */
+  parent?: string,
+): SummaryValue {
   if (Array.isArray(value)) {
     if (!value.length) return { kind: "text", text: "None" };
     if (value.every(scalar))
@@ -51,7 +55,7 @@ export function summarizeRecord(value: unknown): SummaryValue {
       const keys = [...new Set(value.flatMap((v) => Object.keys(v as object)))];
       return {
         kind: "table",
-        columns: keys.map(labelOf),
+        columns: keys.map((k) => labelOf(k, parent)),
         rows: value.map((v) =>
           keys.map((k) => fieldText(k, v as Record<string, unknown>)),
         ),
@@ -62,7 +66,7 @@ export function summarizeRecord(value: unknown): SummaryValue {
       items: value.map((v, i) => ({
         key: String(i),
         label: String(i + 1),
-        value: summarizeRecord(v),
+        value: summarizeRecord(v, parent),
       })),
     };
   }
@@ -71,10 +75,10 @@ export function summarizeRecord(value: unknown): SummaryValue {
       kind: "fields",
       items: Object.keys(value).map((key) => ({
         key,
-        label: labelOf(key),
+        label: labelOf(key, parent),
         value: scalar(value[key])
           ? { kind: "text", text: fieldText(key, value) }
-          : summarizeRecord(value[key]),
+          : summarizeRecord(value[key], key),
       })),
     };
   return { kind: "text", text: summaryText(value) };
