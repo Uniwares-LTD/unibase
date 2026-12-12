@@ -13,8 +13,15 @@ import { adminPageSession } from "@/lib/server/admin-view";
 import { ReportFiltersForm } from "@/components/report-filters";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { XIcon } from "lucide-react";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { ChevronLeft, ChevronRight, XIcon } from "lucide-react";
+import {
+  Card,
+  CardAction,
+  CardHeader,
+  CardTitle,
+  CardContent,
+} from "@/components/ui/card";
+import type { ReactNode } from "react";
 import {
   Table,
   TableHeader,
@@ -107,22 +114,42 @@ export default async function ReportsPage({
     ["to", "Through (UTC)"],
   ];
   const active = filterNames.filter(([key]) => filters[key] !== undefined);
-  const count = (n: number, one: string, many: string) =>
-    `${format.number(n)} ${n === 1 ? one : many}`;
   const page = report?.page ?? 1;
   const pageCount = report?.pageCount ?? 1;
-  const pageLink = (label: string, target: number, show: boolean) =>
-    show ? (
-      <Button variant="outline" size="sm" asChild>
-        <Link href={reportHref({ page: target > 1 ? target : undefined })}>
+  const pageLink = (
+    label: ReactNode,
+    target: number,
+    show: boolean,
+    props: { "aria-label"?: string; size?: "sm" | "icon-sm" } = {},
+  ) => {
+    const { size = "sm", ...named } = props;
+    return show ? (
+      <Button variant="outline" size={size} asChild>
+        <Link
+          href={reportHref({ page: target > 1 ? target : undefined })}
+          {...named}
+        >
           {label}
         </Link>
       </Button>
     ) : (
-      <Button variant="outline" size="sm" disabled>
+      <Button variant="outline" size={size} disabled {...named}>
         {label}
       </Button>
     );
+  };
+  // Totals for the applied filters; error and warning tiles open that severity.
+  const stats: [string, number, string | undefined][] = report
+    ? [
+        ["Records", report.total, undefined],
+        ...(report.kind === "runtime"
+          ? ([
+              ["Errors", report.errors, "error"],
+              ["Warnings", report.warnings, "warn"],
+            ] as [string, number, string][])
+          : []),
+      ]
+    : [];
   return (
     <PageMessages path="/admin/reports">
       <div className="page-stack">
@@ -151,6 +178,33 @@ export default async function ReportsPage({
             ? "Application events from the last 30 days."
             : "Permanent record of administrator changes."}
         </p>
+        {stats.length > 0 && (
+          <section
+            aria-label="Totals for the current filters"
+            className="grid grid-cols-3 gap-3 sm:max-w-xl"
+          >
+            {stats.map(([label, value, severity]) => (
+              <Card key={label} className="gap-1 py-3">
+                <CardContent className="px-4">
+                  <p className="text-sm text-muted-foreground">{label}</p>
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {severity && filters.severity !== severity ? (
+                      <Link
+                        className="underline-offset-4 hover:underline"
+                        href={reportHref({ severity, page: undefined })}
+                        aria-label={`${format.number(value)} ${label.toLowerCase()}: show only these`}
+                      >
+                        {format.number(value)}
+                      </Link>
+                    ) : (
+                      format.number(value)
+                    )}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </section>
+        )}
         <Card>
           <CardHeader>
             <CardTitle>Filters</CardTitle>
@@ -202,6 +256,30 @@ export default async function ReportsPage({
                   ? "Runtime events"
                   : "Administrator audit"}
               </CardTitle>
+              {!filters.cursor && (
+                <CardAction>
+                  <nav
+                    aria-label="Pages, top"
+                    className="flex items-center gap-1 text-sm"
+                  >
+                    {pageLink(
+                      <ChevronLeft aria-hidden className="rtl:rotate-180" />,
+                      page - 1,
+                      page > 1,
+                      { "aria-label": "Newer records", size: "icon-sm" },
+                    )}
+                    <span className="px-1 tabular-nums">
+                      {format.number(page)} / {format.number(pageCount)}
+                    </span>
+                    {pageLink(
+                      <ChevronRight aria-hidden className="rtl:rotate-180" />,
+                      page + 1,
+                      page < pageCount,
+                      { "aria-label": "Older records", size: "icon-sm" },
+                    )}
+                  </nav>
+                </CardAction>
+              )}
             </CardHeader>
             <CardContent className="space-y-4">
               {report.rows.length ? (
@@ -298,18 +376,7 @@ export default async function ReportsPage({
                   description="Adjust the filters or return to the latest records."
                 />
               )}
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4 text-sm">
-                <p className="text-muted-foreground">
-                  {[
-                    count(report.total, "record", "records"),
-                    ...(report.kind === "runtime"
-                      ? [
-                          count(report.errors, "error", "errors"),
-                          count(report.warnings, "warning", "warnings"),
-                        ]
-                      : []),
-                  ].join(" · ")}
-                </p>
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t pt-4 text-sm">
                 {filters.cursor ? (
                   // Older links that carry a cursor keep working.
                   <nav aria-label="Pages" className="flex flex-wrap gap-2">
