@@ -267,4 +267,78 @@ const adminHelp: Record<string, string> = {
 export function adminFieldHelp(name: string) {
   return Object.hasOwn(adminHelp, name) ? adminHelp[name] : undefined;
 }
+// Orchestrators page help, one sentence each.
+export const orchestratorHelp = {
+  difyAppId: "The app's identifier in the connected Dify workspace.",
+  orchestratorId:
+    "This application's own identifier for the registered orchestrator, given when the workflow is registered here.",
+  registeredVersion:
+    "The Dify workflow version this environment runs. Re-register to pick another published version.",
+  copiedFrom:
+    "The Dify app version this environment's copy was made from. The source stays unchanged.",
+  mcp: "The MCP connection Dify uses to call this application. Shown as verified when the app is Ready; otherwise registration must verify it again.",
+  environment:
+    "The environment this Dify app belongs to. Only apps owned by this environment can be registered here; others must be copied first.",
+  copy: "Creates a copy of the chosen published version for this environment. The source app stays unchanged.",
+  environmentRule:
+    "This environment can register only Dify apps it created or copied. Apps from other environments must be copied first, so environments never share one app.",
+  create:
+    "Imports the chosen starter into Dify as a new app for this environment, publishes it and registers it here. Templates that need knowledge or models in Dify stop at Setup required.",
+  register:
+    "Checks the chosen version's tools and MCP connection, then makes it available for new Runs. Choosing the saved draft publishes it in Dify first if it changed.",
+  reregister:
+    "Switches new Runs to the chosen version. Runs already accepted keep the version they started with.",
+  enable:
+    "Registers the chosen version again, so new Runs can use this orchestrator.",
+  disable:
+    "Stops new Runs from using this orchestrator. The registration, the Dify app and Run history are kept, and Enable turns it back on.",
+  unregister:
+    "Removes this orchestrator from this application. The Dify app and Run history are kept, and you can register it again.",
+  deleteRegistration:
+    "The Dify app no longer exists, so this removes only this application's record. Run history is kept.",
+  workflowVersion:
+    "The Dify workflow version that new Runs will use. Copies can only use published versions.",
+};
+// Personas page help, one sentence each.
+export const personaHelp = {
+  name: "Shown to users when they choose who answers workflow questions.",
+  description: "Shown under the name when users choose a persona.",
+  instructions:
+    "Sent to the model with every answer, after the shared instructions, to set this persona's role.",
+  enabled:
+    "Users can choose the persona for new Runs only when it is enabled, not archived, and persona completion is ready.",
+  archived:
+    "Hides the persona from new Runs even if enabled. Its saved versions and past Runs are kept.",
+  maxCalls:
+    "Most questions this persona answers in one attempt. Credits for that many answers are reserved at start; after the limit, the user answers.",
+  reason: "Saved with the change in the audit log.",
+  completionEnabled:
+    "Turns automatic persona answers on for every persona. Ready also needs a model ID and the server's completion connection.",
+  model:
+    "The model name sent to the completion provider, exactly as it expects it.",
+  temperature:
+    "Randomness of answers, from 0 to 2. Leave empty to use the provider's default.",
+  maxOutputTokens: "The longest answer the model may write, in tokens.",
+  tokenParameter:
+    "The request field that carries the token limit. Newer OpenAI-style APIs use max_completion_tokens; older ones use max_tokens.",
+  sharedInstructions:
+    "Sent to the model first for every persona answer. Reset to default restores the built-in text.",
+  connection:
+    "The provider URL and key come from server environment variables, not from this page.",
+};
+// AI operations page help, one sentence each.
+export const aiOperationsHelp = {
+  summary:
+    "Active executions are queued, running, paused or unconfirmed jobs; oldest is the age of the oldest one in seconds. Need review counts jobs an administrator must resolve.",
+  acceptRule:
+    "Accept is offered only when the job saved a successful result with usage that prices its charge. Otherwise release the credits.",
+  providerExecution:
+    "The provider's own ID for this execution, for finding it in the provider's logs. Unknown if the provider never confirmed it.",
+  reason:
+    "Saved with your decision in the audit log. Record the evidence you checked.",
+  accept:
+    "Attaches the saved result, charges the calculated amount from the user's reserved credits and closes the review.",
+  release:
+    "Returns the reserved credits and lets the user try again. Provider work that is still running is not stopped.",
+};
 export const formatAdminNumber = new Intl.NumberFormat("en").format;

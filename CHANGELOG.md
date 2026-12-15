@@ -28,6 +28,19 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   dependency). Number boxes refuse values outside the allowed range before saving,
   refused text boxes say what is allowed, and an emptied number is refused instead
   of saved as 0.
+- **Orchestrators help**: IDs, the environment and MCP badges and the copy action on
+  the Orchestrators page have information buttons, and the create menu shows each
+  template's ID. The create menu, the environment note, the Copy, Register,
+  Re-register, Enable, Disable and Unregister buttons and the workflow version box
+  also have one. The Personas page (persona fields and model settings) and the AI
+  operations page (summary, provider execution, explanation, Accept and Release) have
+  them too.
+- **Orchestrator copy errors**: a failed Dify export now says the app version could not
+  be exported and what to check, with the Dify status code, instead of "Dify rejected
+  the request". The local Dify test fixture answers the export request, and the
+  orchestrators integration test copies an app version.
+- **Persona save**: after saving, the Personas table shows the record the server
+  stored (trimmed text and the real revision) instead of a local guess.
 - **Administration menu** is a side menu: on `/admin` the application side menu shows
   the administrator pages in their groups (Overview, Commerce, People, AI, System and
   More) with a link back to the application. Administrators also get an
