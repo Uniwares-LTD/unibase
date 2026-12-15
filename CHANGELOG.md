@@ -20,6 +20,14 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Application settings editors**: credit packs, external MCP mappings and built-in
+  tool credentials are edited as rows with add and remove instead of raw JSON, and
+  save in the same shape. Size limits are typed in KB or MB and stored in bytes; time
+  limits show their unit beside the box. Every field has an information button (hover, focus or tap) with a
+  one-sentence explanation (a new `Tooltip` primitive from the shadcn CLI; no new
+  dependency). Number boxes refuse values outside the allowed range before saving,
+  refused text boxes say what is allowed, and an emptied number is refused instead
+  of saved as 0.
 - **Administration menu** is a side menu: on `/admin` the application side menu shows
   the administrator pages in their groups (Overview, Commerce, People, AI, System and
   More) with a link back to the application. Administrators also get an
