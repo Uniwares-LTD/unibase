@@ -94,6 +94,11 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   longer need a Google OAuth JavaScript origin or redirect URI. Only the Auth Emulator
   keeps the redirect flow. The `/__/auth/` proxy remains for one release as a fallback.
 
+- Adopt Handbook d9460ee: Claude startup routing injects only the Session contract,
+  Workflow adherence and Session and token economy sections, the shared reviewer is a
+  generated read-only Claude subagent, and `.claude/settings.json` sets the shared
+  `sonnet` subagent model and `autoCompactWindow` of 400000.
+
 - Adopt Handbook dc22bea: the AGENTS.md session-contract block keeps blank lines
   inside its markers, so Prettier leaves it unchanged.
 
