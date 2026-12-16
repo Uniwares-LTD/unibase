@@ -162,9 +162,10 @@ one. Count each request's commands and apply the Handbook's
 [data access rules](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#data-access-and-request-cost).
 In this foundation:
 
-- **Wallet reads write.** `readWallet` and every `credits.ts` mutation open a full wallet
-  transaction: the wallet and access upserts, the lock writes, settlement reads, the
-  wallet replace and a majority commit, about nine round trips. Use them when funds move
+- **Wallet reads write.** `readWallet`, `readCreditAccount` and every `credits.ts`
+  mutation open a full wallet transaction: the wallet and access upserts, the lock
+  writes, settlement reads, the wallet replace and a majority commit, six to nine round
+  trips (nine with an actor). Use them when funds move
   or a guard needs the current balance, not for a view or as a wrapper around read-only
   work. Read once per request and pass the result on.
 - **Store modules take what callers already hold.** A service that has loaded a record,

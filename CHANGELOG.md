@@ -211,8 +211,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 - **Radio buttons** show their dot in the centre of the circle in right-to-left
   languages too. It sat about 8 px off centre in Arabic.
 - **Data access guidance**: the architecture and MCP guides now cover request cost.
-  Count database round trips per request, read each record once per transaction,
-  pass along records the caller already holds, cache immutable configuration, and
+  Count database round trips per request, read a wallet once per request, pass
+  along records the caller already holds, cache immutable configuration, and
   keep MCP handler work within the tool timeout. A per-call database meter is
   recommended. Documentation only.
 
