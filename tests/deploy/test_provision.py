@@ -246,10 +246,16 @@ class ProvisionTests(unittest.TestCase):
         for target in ("staging", "production"):
             tracked = json.loads((REPO / f"deploy/environments/{target}.json").read_text())["runtime"]
             self.assertEqual(tracked["ASSET_STORE"], "s3")
-            for key in ("ASSET_S3_ENDPOINT", "ASSET_S3_REGION", "ASSET_S3_BUCKET"):
-                self.assertIsNone(tracked[key])
             for secret in ("ASSET_S3_ACCESS_KEY_ID", "ASSET_S3_SECRET_ACCESS_KEY"):
                 self.assertNotIn(secret, tracked)
+            if target == "staging":
+                # Unibase's own staging bucket; production has none yet.
+                self.assertTrue(tracked["ASSET_S3_ENDPOINT"].startswith("https://"))
+                for key in ("ASSET_S3_REGION", "ASSET_S3_BUCKET"):
+                    self.assertTrue(tracked[key])
+                continue
+            for key in ("ASSET_S3_ENDPOINT", "ASSET_S3_REGION", "ASSET_S3_BUCKET"):
+                self.assertIsNone(tracked[key])
             with self.assertRaisesRegex(ValueError, "runtime.ASSET_S3_BUCKET"):
                 environment.load(target, REPO)
         self.assertEqual(json.loads((REPO / "deploy/environments/local.json").read_text())["runtime"]["ASSET_STORE"], "mongo")

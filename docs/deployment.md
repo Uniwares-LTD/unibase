@@ -369,8 +369,9 @@ What the template does:
   Local work and tests keep the credential-free MongoDB default. The template has no file
   store; a derived project that wants one adds it for local work only.
 - Tracked staging and production profiles select `ASSET_STORE=s3` and carry the public
-  settings `ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and `ASSET_S3_BUCKET`. They are `null`
-  in the template because it has no bucket; the owner sets them in each profile.
+  settings `ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and `ASSET_S3_BUCKET`. The staging
+  profile names Unibase's own staging bucket; they are `null` in the production profile,
+  which has no bucket, and a derived project replaces them in each profile.
   `scripts/deploy/environment.py` rejects a live profile that does not select `s3` or
   leaves one of the three empty, naming the setting. The local profile stays on `mongo`.
 - The access key and secret (`ASSET_S3_ACCESS_KEY_ID`, `ASSET_S3_SECRET_ACCESS_KEY`) live
