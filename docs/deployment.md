@@ -187,6 +187,22 @@ restore rehearsal remain pending. Production activation, Dify functional accepta
 shared-service consolidation remain explicit follow-ups. Never restore a database
 as an automatic response to failed deployment.
 
+### Environments without a recovery set-up
+
+The controlled migration route needs the environment's recovery set-up (the off-host
+backup destination, key recovery and the host's recovery file). Where it is missing the
+protected `migrate` preparation fails with a bare internal failure, while the read-only
+`migrations` report still works. A migration declared `releasePhase: before-release`
+(for example a reset that deletes data) must still run in the release window, so until
+the recovery set-up exists use the interim by-hand route, only with the owner's approval
+of that exact action: stop the writers, take and verify a backup, run the candidate
+image's own `migration-runner.cjs` with the environment's `runtime.env`, and read
+`--status --json` and the `migrations` report back before and after. Keep it
+repeatable (migrations are idempotent) and record the route and the follow-up to install
+the recovery set-up in that project's own deployment guide, per environment. It is an
+operator action, not a release outcome; image rollback restores no data, and a rollback
+after such a migration needs the owner's review of the recorded id.
+
 ## Restricted first-staging control path
 
 Infrastructure installs a reviewed Git archive under
@@ -323,6 +339,41 @@ connections. Without it the initializer clears source SSH/provider/owner connect
 and derives fresh project names, databases/users, paths, workflow labels and suggested
 ports/subnets. Profiles allow only the documented public connection sections; they
 never carry credentials. Review host allocations even when using suggested values.
+
+### Binary data storage
+
+Bytes (pictures, variants, copies, private files, evidence images) belong in the object
+store, never in the database; the database keeps metadata, byte counts, digests and
+object references. See the Handbook's [binary data and queue stores](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#binary-data-and-queue-stores).
+
+What the template has today: the default and every tracked profile use `ASSET_STORE=mongo`
+(GridFS and `Run` image fields), `ASSET_STORE=s3` is supported (`src/lib/config/assets.ts`,
+`ASSET_S3_*`, validated by `scripts/deploy/config.py`), and the first-staging helpers
+`prepare-host.py` and `staging-setup.py` accept only `mongo` with payments disabled. The
+template does not refuse a database byte store outside local, and its release check does not
+require the store credentials. A derived project that stores real pictures or files should
+therefore, before its first shared environment: set `ASSET_STORE=s3` and the public
+`ASSET_S3_*` values in each tracked profile, keep the access key and secret in the host's
+private `runtime.env` only, make the web app and every worker refuse `mongo` (or an unset
+store) unless `APP_ENV` is explicitly `local`, have the release stop before anything is
+created when the credentials are missing (naming the setting, never its value), and record
+the decision in a decision record from the [starter](templates/decision-record.md). Local
+work and tests may use a file store or the MongoDB default without cloud credentials; do not
+migrate old data unless the owner asks.
+
+### Redis memory
+
+The template's Redis holds only rate-limit counters (60 second expiry), runs without
+persistence and has a 128 MB container limit with no `maxmemory`. A project that puts
+data in Redis that must not vanish silently, such as upload parts, sets an explicit
+`--maxmemory` with `--maxmemory-policy noeviction` and a container limit about 25 percent
+above it, so a full Redis refuses writes with a clear error and never drops an entry or a
+counter. Give such entries an expiry, remove them once consumed and only after the durable
+store has committed, derive the ceiling from the code's limits (rate times lifetime times
+entry size), record the arithmetic and raise it with the limits, check the host has the
+memory, and alert near 80 percent of `maxmemory`. Recreating the container drops
+open entries once, so release when none is in flight. See the Handbook's
+[binary data and queue stores](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#binary-data-and-queue-stores).
 
 ## Secrets and one-time access bootstrap
 

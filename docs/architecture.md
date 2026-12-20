@@ -157,6 +157,11 @@ stored data actually changes. Review existing-data compatibility and rollback
 before dropping indexes or rewriting records. `db:indexes` is idempotent index
 setup; never import the source project's destructive reset.
 
+Binary data is stored in the object store with only references in MongoDB; see
+[binary data storage](deployment.md#binary-data-storage). A request that consumes an
+upload records its result marker in the same transaction as the effect and deletes
+stored objects only after that transaction commits.
+
 Deployed MongoDB round trips cost tens of milliseconds each; locally they cost about
 one. Count each request's commands and apply the Handbook's
 [data access rules](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#data-access-and-request-cost).

@@ -89,7 +89,10 @@ the admin boundary; public-page catalogs remain in `messages/`.
 
 [README](../README.md) owns setup; [architecture](architecture.md) owns current behavior;
 [implementation plan](implementation-plan.md) owns accepted milestones and remaining acceptance.
-[Deployment](deployment.md) owns application operations; [agent tooling](agent-tooling.md)
+[Deployment](deployment.md) owns application operations, including
+[binary data storage](deployment.md#binary-data-storage), [Redis memory](deployment.md#redis-memory)
+and [environments without a recovery set-up](deployment.md#environments-without-a-recovery-set-up);
+[MCP guidance](mcp.md#workflow-prompts-and-tool-contracts) owns the template's workflow prompt rules; [agent tooling](agent-tooling.md)
 owns integration procedures and provenance; the [repository adapter](../.agents/repository-adapter.md)
 owns local constraints and Handbook exceptions. Root [instructions](../AGENTS.md)
 own task-start routing and short decision-point reminders; this map owns navigation.

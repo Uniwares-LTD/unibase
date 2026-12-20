@@ -20,6 +20,12 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Guidance for derived projects**: documents the object store for bytes (and that the
+  template's default and first-staging helpers still use MongoDB), Redis memory sizing with
+  `noeviction`, the by-hand route for before-release migrations where an environment has
+  no recovery set-up, idempotent consumption of uploads and the template's workflow prompt
+  rules. Documentation only.
+
 - **Agent command gates**: agent clients no longer prompt for `git push`,
   `git branch -D`, `gh pr merge`, `gh pr create`, `gh pr review`, `gh pr close`, `gh pr reopen` or
   `gh project item-archive`, following the shared Handbook gate list.
