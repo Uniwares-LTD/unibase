@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { MongoClient, type Document } from "mongodb";
 import { MongoMemoryReplSet } from "mongodb-memory-server";
-import { runtimeRecord } from "../../src/lib/log-policy";
+import { requestErrorOutcome, runtimeRecord } from "../../src/lib/log-policy";
 import {
   createRuntimeIndexes,
   writeRuntimeRecord,
@@ -86,6 +86,24 @@ test("admin reports retain sanitized runtime records and permanent audit with st
     assert.equal(second.nextCursor, null);
     const ids = [...first.rows, ...second.rows].map((row) => row.id);
     assert.equal(new Set(ids).size, 35);
+    // Numbered pages: totals use the same filters (the 31-day-old error is outside them).
+    assert.equal(first.kind === "runtime" && first.errors, 35);
+    assert.equal(first.kind === "runtime" && first.warnings, 0);
+    assert.deepEqual([first.total, first.page, first.pageCount], [35, 1, 2]);
+    assert.deepEqual([second.total, second.page], [35, null]);
+    const pageTwo = await readReports(db, actor, {
+      severity: "error",
+      page: "2",
+    });
+    assert.deepEqual(
+      pageTwo.rows.map((row) => row.id),
+      second.rows.map((row) => row.id),
+    );
+    assert.equal(pageTwo.page, 2);
+    const everything = await readReports(db, actor, {});
+    assert.equal(everything.total, 36);
+    assert.equal(everything.kind === "runtime" && everything.warnings, 1);
+    assert.equal(everything.kind === "runtime" && everything.errors, 35);
     const match = await readReports(db, actor, {
       requestId: reqId.toUpperCase(),
       severity: "warn",
@@ -127,6 +145,8 @@ test("admin reports retain sanitized runtime records and permanent audit with st
       { severity: "all" },
       { event: "secret-event" },
       { cursor: "secret-cursor" },
+      { page: "0" },
+      { page: "2", cursor: first.nextCursor },
       { from: "2030-03-02", to: "2030-03-01" },
       { kind: "audit", requestId: reqId },
       { kind: "runtime", actorUid: "target" },
@@ -151,6 +171,26 @@ test("admin reports retain sanitized runtime records and permanent audit with st
     await db
       .collection<Document & { _id: string }>("accountAccess")
       .insertOne({ _id: "suspended", role: "member", status: "suspended" });
+    // A cancelled page render (499, warn) stays visible in runtime logs but does
+    // not add to the 24-hour error count; a real server error (500) does.
+    const cancelled = requestErrorOutcome(
+      new Error("The destination stream closed early."),
+      "render",
+    );
+    for (let i = 0; i < 3; i++)
+      await writeRuntimeRecord(
+        db,
+        runtimeRecord(cancelled.event, { status: cancelled.status }),
+        500,
+      );
+    assert.equal(
+      await db.collection("runtimeLogs").countDocuments({
+        event: "request-cancelled",
+        status: 499,
+        severity: "warn",
+      }),
+      3,
+    );
     const dashboard = await readDashboard(db, actor);
     assert.deepEqual(dashboard, {
       profiles: 1,

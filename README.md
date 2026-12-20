@@ -158,6 +158,14 @@ they contain no credentials. Unmapped nodes block copying/registration. Copied s
 variables start empty; configure destination resources in Dify before registering
 an app marked Setup required. See [MCP environment binding](docs/mcp.md#environment-owned-dify-apps).
 
+Application settings → Runs → Built-in tool credentials optionally pins a built-in
+tool provider to one named Dify credential, for example
+`{ "provider": "langgenius/openai_tool/openai", "credential": "Project staging" }`.
+Copying writes that credential's ID into every matching tool node, and registration
+refuses a node bound to any other credential. Only the name is stored; create the
+credential on that provider in Dify first. Leave the list empty to keep Dify's default
+credential. See [pinned tool credentials](docs/mcp.md#pinned-built-in-tool-credentials).
+
 ## Personas and saved artifacts
 
 Personas answer workflow questions through a shared OpenAI-compatible Chat
@@ -246,8 +254,8 @@ under the normal authorization boundary. See [template details](src/lib/server/r
 Saved artifact revisions are expandable, with the latest revision open by
 default. Each revision displays its own retained images and approval/source Run.
 
-Use the existing `ASSET_STORE=s3` and `ASSET_S3_*` settings for a private bucket;
-MongoDB storage remains the local default. Run `npm run db:indexes` for the new
+Use `ASSET_STORE=s3` and the `ASSET_S3_*` settings for a private bucket (required outside
+local work); MongoDB storage remains the local default only. Run `npm run db:indexes` for the new
 collections. Keep encryption secrets stable to resume accepted attempts. See
 [Runs](docs/runs.md) and [MCP](docs/mcp.md) for ownership, billing and callback rules.
 
@@ -314,11 +322,36 @@ when running outside Docker.
 | `npm run worker:ai`                 | Start AI dispatch and recovery using configured resources.                                                                                                                                                        |
 | `npm run test:integration`          | Test the production build against isolated local auth/database services.                                                                                                                                          |
 | `npm run check:skills`              | Verify local skill references and retained notices against their recorded hashes.                                                                                                                                 |
+| `npm run validate:changed`          | Select local PR checks from the merge-base diff. Add `-- --dry-run` to inspect selection.                                                                                                                         |
 | `npm run validate`                  | Run all local quality checks and write an advisory report to `output/validation/results.json`.                                                                                                                    |
 | `npm run icons:generate`            | Render `src/app/icon.svg` into install icons.                                                                                                                                                                     |
 | `npm run android:generate`          | Regenerate Bubblewrap using `ANDROID_HOST` / `ANDROID_PACKAGE_NAME` from `.env.local` or process environment, and version fields from `android/config.json`. Add `-- --release` to reject placeholder identities. |
 
 Individual checks retain their real exit codes. The aggregate `validate` command reports warnings and exits successfully even if quality checks fail; it does not certify the build or runtime. Next.js type checking is deliberately separate from the build, following the agreed advisory policy. Always inspect the report. Dependency advisories can be inspected with `npm audit`; do not force a framework downgrade just to silence an advisory.
+
+### Local PR verification
+
+Run `npm run validate:changed -- --base origin/main --head HEAD` in a clean
+checkout for commit-specific evidence. Omit `--head` to include staged,
+unstaged and untracked work. Use `--dry-run` to inspect which paths selected
+each check, including historical revision pairs. File-level tools check
+existing changed files. Shared or unclassified inputs select broader tests.
+A manual UI item needs browser evidence for the changed interaction.
+
+Each invocation prints an ignored directory under `output/validation/runs/`.
+Paste its `report.md` into the PR verification section, with any manual checks
+and skips. `run.json` records the scope and completion state; `results.json`
+is an incremental snapshot. The full validator retains its advisory exit
+behavior and shared compatibility snapshot. Use the printed run directory
+when comparing concurrent or interrupted runs. The default per-check time
+limit is five minutes, allowing headroom over a 45-second local migration
+fixture run. Set `VALIDATE_CHECK_TIMEOUT_MS` for a slower machine.
+Account workers announce their files; timeouts list outstanding files.
+
+Hosted full quality runs are manual. Deployment-related PRs use the disposable
+Linux job once per revision where validation is enabled. For unusually large
+PRs, check the Actions path-filter result and run the disposable deployment
+suite locally if a relevant CI job was missed.
 
 ## Current application surface
 
@@ -348,15 +381,15 @@ Use the demo Firebase project and local MongoDB database defaults in [.env.examp
 
 For a real environment, configure the public Firebase project ID, API key and app ID, `AUTH_MODE=firebase`, the application's HTTPS origin, a scoped MongoDB URI/database, and Firebase Admin Application Default Credentials. Remove `FIREBASE_AUTH_EMULATOR_HOST`; startup rejects emulator configuration outside local demo projects. Keep service-account files outside Git and pass their path through `GOOGLE_APPLICATION_CREDENTIALS`.
 
-For staging/production, enable Email/Password and Google in Firebase Authentication. Add the application hostname to authorized domains and `https://YOUR_HOST/__/auth/handler` as an authorized Google OAuth redirect URI. The browser receives the application hostname as `authDomain`; the narrow `/__/auth/` proxy forwards helper traffic to the configured project's Firebase Hosting domain without application cookies. Keep the default Firebase-hosted verification/reset email action handler and authorize the application return URL. Configure Firebase password policy and email-enumeration protection in the project console. Live Google OAuth, email delivery, and Atlas connectivity require verification with the intended environment's configuration; emulator results do not prove live activation.
+For staging/production, enable Email/Password and Google in Firebase Authentication and add the application hostname to authorized domains. Google sign-in uses a popup on the project's default `<FIREBASE_PROJECT_ID>.firebaseapp.com` auth domain, whose OAuth handler Firebase already registers, so no per-host OAuth JavaScript origin or redirect URI is needed. The narrow `/__/auth/` proxy stays for one release as a fallback and is unused by popup sign-in. Keep the default Firebase-hosted verification/reset email action handler and authorize the application return URL. Configure Firebase password policy and email-enumeration protection in the project console. Live Google OAuth, email delivery, and Atlas connectivity require verification with the intended environment's configuration; emulator results do not prove live activation.
 
 ### Local Google popup sign-in
 
-With `APP_ENV=local` and `AUTH_MODE=firebase`, Google sign-in opens the configured
-project's hosted Firebase popup helper. The browser uses
+With `AUTH_MODE=firebase` (local, staging and production), Google sign-in opens the
+configured project's hosted Firebase popup helper. The browser uses
 `<FIREBASE_PROJECT_ID>.firebaseapp.com` as `authDomain`; only that validated HTTPS
-origin is added to local `frame-src`. A localhost OAuth callback is unnecessary.
-Local emulators and staging/production retain the existing redirect flow.
+origin is added to `frame-src`. A localhost OAuth callback is unnecessary.
+Only the local Auth Emulator retains the redirect flow.
 
 Keep `FIREBASE_AUTH_EMULATOR_HOST` unset in real-Firebase mode. Use the direct
 Next CLI (`node node_modules/next/dist/bin/next dev --port 3100`) with a complete

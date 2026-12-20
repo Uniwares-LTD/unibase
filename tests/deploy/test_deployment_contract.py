@@ -28,6 +28,17 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(self.config, original)
         self.assertEqual(result['runtime']['MCP_CLIENTS_JSON'], original['runtime']['MCP_CLIENTS_JSON'])
 
+    def test_interpreter_checks_only_the_diagnostics_value(self):
+        # The shared interpreter no longer decides by environment. In this template
+        # release_settings and the runtime still keep diagnostics off in production.
+        production = json.loads((ROOT / 'deploy/environments/production.json').read_text())
+        for value in ('true', 'false'):
+            production['runtime']['DIAGNOSTICS_ENABLED'] = value
+            self.assertNotIn('DIAGNOSTICS_ENABLED', project(production)['runtime'])
+        for value in ('yes', '', None, True):
+            production['runtime']['DIAGNOSTICS_ENABLED'] = value
+            with self.assertRaises(ValueError): project(production)
+
     def test_local_uri_must_be_loopback_and_credential_free(self):
         config = json.loads((ROOT / 'deploy/environments/local.json').read_text())
         project(config)

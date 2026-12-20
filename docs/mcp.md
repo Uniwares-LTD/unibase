@@ -28,6 +28,26 @@ Third-party MCP nodes require destination mappings in Application settings. Miss
 knowledge bases, builtin-tool authorization and secret variables block registration;
 configure the destination and resume. No models or workflow tools are invoked.
 
+### Pinned built-in tool credentials
+
+Several projects can share one Dify workspace while each tool's spend goes to its own
+provider account. Application settings → Runs → Built-in tool credentials maps a
+built-in provider ID (for example `langgenius/openai_tool/openai`) to a credential
+name on that provider. Names are stored; credential values never pass through the app.
+
+- **Copy and draft binding:** each matching `builtin` tool node gets `credential_id`
+  set to the one credential with that name. Dify's export omits `credential_id`, so
+  copies are always rebound, including copies of already pinned versions.
+- **Registration:** a matching node with any other `credential_id`, a missing name or a
+  duplicate name blocks registration, so registered apps never fall back to the
+  provider's default credential. Apps registered before the mapping keep their binding
+  until they are copied or re-registered.
+- **Unset providers:** nodes keep Dify's default credential, as before.
+
+Dify 1.17.1 honours a tool node's `credential_id` at run time. A deleted credential
+makes that tool fail instead of using the default. This pins `tool` nodes only; tools
+inside Agent nodes and LLM nodes still use the workspace's default credentials.
+
 `environmentMcpSetups` leases/journals provider setup and retains provider UUIDs to
 detect replacement/collision. App imports retain the creation journal; unknown imports
 are never repeated. Registration snapshots environment/endpoint identity with the
@@ -95,6 +115,12 @@ limited to just under 32 KiB because the response includes structured content an
 a JSON text fallback. Execution defaults to a 10-second timeout. Administrators can change these durable limits in Application settings; see [foundation configuration](features/booklet-foundation/services.md#mcp-configuration-and-extensions). Handlers must honor
 the supplied AbortSignal: the timeout ends the response but cannot preempt
 synchronous CPU loops or undo side effects in an uncooperative handler.
+A handler's work therefore has to fit the timeout by itself. Keep a tool call to
+authorization, the reads it needs and the writes it owns, and leave long chains to a
+later call or a background job. Most of a tool's time is usually database round trips,
+so count them as well as timing them. A per-call command, time and reply-size meter at
+the handler is the recommended instrument: Unitale's per-call meter is the reference
+implementation and a candidate for this foundation.
 
 Configuration is private and validated at startup and by `check:env`. There is no
 anonymous tool catalog, arbitrary filesystem access, arbitrary URL fetch, or raw
@@ -247,6 +273,26 @@ never trust a model-supplied UID or Run ID. New writes must include transactiona
 idempotency, ownership, approval and durable operation evidence.
 OAuth, arbitrary remote plugins, and an admin catalog are outside this version.
 
+### Workflow prompts and tool contracts
+
+This section is guidance for derived projects that author LLM workflows; the template ships
+no prompt-size test or decision replay corpus. Principles are in the Handbook's
+[workflow prompts and tool contracts](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#workflow-prompts-and-tool-contracts).
+For Dify and these tools:
+
+- State every argument shape, allowed value and identifier rule a tool validates in the
+  prompt of the node that calls it, and change the prompt in the same change as the tool
+  schema. Test that the prompt states it, and that its action list equals the registry's.
+- Dify reports an MCP tool error as a successful node with an empty `data` array, so the
+  workflow must detect a refusal. Refusal messages start with what to do, carry no request
+  values, and a reply without the result wrapper is never success.
+- Keep the application the source of identifiers, hashes and derived fields; do not make
+  the model send a value the server can compute or look up from IDs it already holds.
+- Pin the prompt's size cap and required phrases in tests, and replay a recorded decision
+  corpus before publishing a changed prompt. A replay calls the provider: it needs the
+  owner's approval and stays outside the application's Run accounting.
+- Never repeat paid provider work: a retry or recovery reuses the stored result.
+
 ## Operations, verification and troubleshooting
 
 `npm run test:mcp` uses the official client over a local HTTP fixture, synthetic
@@ -373,7 +419,6 @@ Transactional `productOperations` records make identical retries return the firs
 result and reject changed payloads. A timeout cannot undo a committed save; callers
 retry the same operation key to reconcile it. No arbitrary URL/image fetch or raw
 query endpoint is added.
-
 
 ## Project selection and shared limits
 

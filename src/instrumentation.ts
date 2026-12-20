@@ -7,7 +7,12 @@ export async function register() {
     const { parseDifyConfig } = await import("./lib/config/dify");
     parseDifyConfig(process.env);
     const { parseAssetConfig } = await import("./lib/config/assets");
-    parseAssetConfig(process.env);
+    const { requiredModuleConfigurations } = await import("./lib/project");
+    if (
+      requiredModuleConfigurations.has("assets") ||
+      requiredModuleConfigurations.has("runs")
+    )
+      parseAssetConfig(process.env);
     const { getDatabaseConfig } = await import("./lib/server/database-config");
     getDatabaseConfig();
     const { getAuthConfig } = await import("./lib/server/auth-config");
@@ -30,9 +35,12 @@ export async function register() {
   }
 }
 
-// Do not forward the caught Error, request URL, headers or framework payload.
+// The caught Error only selects the event. Do not forward it, or the request URL,
+// headers or framework payload.
 export const onRequestError: import("next").Instrumentation.onRequestError =
-  async () => {
+  async (error, _request, context) => {
+    const { requestErrorOutcome } = await import("./lib/log-policy");
     const { logOperation } = await import("./lib/server/log");
-    logOperation("server-error", undefined, 500);
+    const { event, status } = requestErrorOutcome(error, context.routeType);
+    logOperation(event, undefined, status);
   };

@@ -51,6 +51,18 @@ writeFileSync(
   path.join(source, "docs/consumer-bootstrap.md"),
   "# Fixture bootstrap\nRun handbook:check; retain the revision.\n",
 );
+// Sync inlines the session contract and installs startup routing by default.
+mkdirSync(path.join(source, "docs/guidance"));
+writeFileSync(
+  path.join(source, "docs/guidance/communication.md"),
+  "# Communication guidance\n\n## Session contract\n\nFixture contract.\n\n## Workflow adherence\n\nFixture routing.\n\n## Session and token economy\n\n**In a subagent**\n\n- Fixture subagent rule.\n",
+);
+// Sync generates the shared read-only reviewer wrapper from this role.
+mkdirSync(path.join(source, ".agents/agents"));
+writeFileSync(
+  path.join(source, ".agents/agents/reviewer.md"),
+  "---\nname: reviewer\ndescription: Fixture reviewer\n---\nFixture review contract.\n",
+);
 mkdirSync(path.join(source, "scripts"));
 writeFileSync(
   path.join(source, ".agents/gated-commands.json"),
@@ -69,6 +81,14 @@ cpSync(
   path.join(consumer, "scripts/handbook-integration.mjs"),
   path.join(source, "scripts/handbook-integration.mjs"),
 );
+// Each repository sets these Claude defaults itself; sync never writes them.
+function setSharedClaudeDefaults(root) {
+  const file = path.join(root, ".claude/settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.env = { ...settings.env, CLAUDE_CODE_SUBAGENT_MODEL: "sonnet" };
+  settings.autoCompactWindow = 400000;
+  writeFileSync(file, `${JSON.stringify(settings, null, 2)}\n`);
+}
 function fixture(t) {
   const root = mkdtempSync(path.join(tmpdir(), "handbook-integration-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -125,6 +145,8 @@ test("consumer sync is idempotent and offline readiness needs no clone or creden
   assert(first.changed.includes(".claude/skills/playwright/SKILL.md"));
   assert.deepEqual(syncEntrypoints(root, { source, write: true }).changed, []);
   assert.deepEqual(syncEntrypoints(root, { source }).warnings, []);
+  setSharedClaudeDefaults(root);
+  assert.deepEqual(syncEntrypoints(root, { source, write: true }).changed, []);
   assert.deepEqual(checkReadiness(root), { ready: true, warnings: [] });
   const wrapper = readFileSync(
     path.join(root, ".agents/skills/playwright/SKILL.md"),
@@ -255,6 +277,7 @@ test("skill integrity detects changed or deleted bootstrap and deleted Claude re
 test("copied offline tool works independently of its original source tree", async (t) => {
   const root = fixture(t);
   syncEntrypoints(root, { source, write: true });
+  setSharedClaudeDefaults(root);
   mkdirSync(path.join(root, "scripts"));
   cpSync(
     path.join(source, "scripts/handbook-integration.mjs"),

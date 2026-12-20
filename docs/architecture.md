@@ -1,8 +1,10 @@
 # Base application architecture
 
-Local real-Firebase Google sign-in selects the hosted popup helper through the public
-`googleSignInMethod` enum. The same validated project-domain policy controls local
-`frame-src`; other CSP directives and hosted/emulator redirect behavior are unchanged.
+Real-Firebase Google sign-in (local, staging and production) selects the hosted popup
+helper on `<projectId>.firebaseapp.com` through the public `googleSignInMethod` enum,
+so deployed hosts need no OAuth origin or redirect registration. The same validated
+project-domain policy controls `frame-src`; other CSP directives are unchanged. Only
+the Auth Emulator keeps the redirect flow.
 Popup users pass through the existing verified-token/CSRF session exchange. See
 [local setup](../README.md#local-google-popup-sign-in).
 
@@ -63,7 +65,7 @@ See [design-system maintenance and testing](design-system.md).
 
 The server-only reader explicitly selects APP_NAME, APP_STYLE, APP_ENV, and APP_ORIGIN. It returns separate public and server configuration objects. The application name crosses into the shell and the validated default style goes to the appearance provider. The client-safe public schema reads no environment variables and strips unknown properties. Server validation rejects malformed origins, credentials in URLs, path/query/fragment suffixes, and HTTP in staging/production. Error messages identify settings without reflecting supplied values.
 
-The Next.js instrumentation hook checks application, database, authentication and payment configuration at startup. The command-line validator loads Next.js environment files and uses the same pure parsers. `src/lib/config/database.ts` validates MONGODB_URI/MONGODB_DATABASE independently of Firebase; `src/lib/server/database-config.ts` reads only those private settings, and `mongo.ts` reuses the connection pool. Index setup uses the database parser directly; bootstrap and maintenance validate their required database/auth settings separately. Local development defaults to demo Firebase authentication and loopback MongoDB. The authentication form receives only the Firebase browser allowlist (project ID, app ID, public API key, same-origin auth domain, and local emulator URL); database configuration and Admin credentials stay server-only.
+The Next.js instrumentation hook checks application, database, authentication and payment configuration at startup. The command-line validator loads Next.js environment files and uses the same pure parsers. `src/lib/config/database.ts` validates MONGODB_URI/MONGODB_DATABASE independently of Firebase; `src/lib/server/database-config.ts` reads only those private settings, and `mongo.ts` reuses the connection pool. Index setup uses the database parser directly; bootstrap and maintenance validate their required database/auth settings separately. Local development defaults to demo Firebase authentication and loopback MongoDB. The authentication form receives only the Firebase browser allowlist (project ID, app ID, public API key, auth domain (`<projectId>.firebaseapp.com` for real Firebase, the app host for the emulator), sign-in method, and local emulator URL); database configuration and Admin credentials stay server-only.
 
 ## Project extensions
 
@@ -155,6 +157,34 @@ stored data actually changes. Review existing-data compatibility and rollback
 before dropping indexes or rewriting records. `db:indexes` is idempotent index
 setup; never import the source project's destructive reset.
 
+Outside local work, bytes are stored in the object store (`ASSET_STORE=s3`) with only
+references, digests and byte counts in MongoDB; the MongoDB byte store is accepted only when
+`APP_ENV` is local or unset, and the web app and both workers refuse to start otherwise
+(for projects whose enabled modules use the store: `files`, or `runs` with `credits`)
+([ADR 0001](decisions/0001-binary-data-in-object-storage.md), [binary data storage](deployment.md#binary-data-storage)).
+Local work and tests may still store bytes in MongoDB, and legacy MongoDB bytes remain readable
+after an environment switches to `s3`. A project that stores bytes should also follow the
+Handbook's [binary data and queue stores](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#binary-data-and-queue-stores)
+for upload consumption and deletion order; the template adds no behaviour of its own there.
+
+Deployed MongoDB round trips cost tens of milliseconds each; locally they cost about
+one. Count each request's commands and apply the Handbook's
+[data access rules](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#data-access-and-request-cost).
+In this foundation:
+
+- **Wallet reads write.** `readWallet`, `readCreditAccount` and every `credits.ts`
+  mutation open a full wallet transaction: the wallet and access upserts, the lock
+  writes, settlement reads, the wallet replace and a majority commit, six to nine round
+  trips (nine with an actor). Use them when funds move
+  or a guard needs the current balance, not for a view or as a wrapper around read-only
+  work. Read once per request and pass the result on.
+- **Store modules take what callers already hold.** A service that has loaded a record,
+  an authorization or a policy passes it to the store function instead of the store
+  reading it again inside the same transaction.
+- **Immutable configuration** may be cached per process, keyed by its revision. Mutable
+  settings, access and wallets are never cached across requests.
+- **Project and target.** Read only the fields used, and update only the fields changed.
+
 `npm run db:migrate` applies forward-only data migrations from
 `src/lib/server/core-migrations.ts` and server extensions' `migrations`, in that
 order. IDs are `<owner>:<NNNN>-<name>`; the owner is `core` or the module that owns
@@ -196,9 +226,9 @@ maintenance. Quality warnings remain advisory; required behavior must still work
 
 ## Accounts and profile ownership
 
-The browser SDK handles Google redirect and explicit email registration/login. Unverified accounts stay in the temporary verification flow with resend and account switching. After verification, a recent ID token is exchanged for a five-day HttpOnly, SameSite=Lax cookie, Secure with a __Host- name on HTTPS. Browser SDK state is cleared after exchange. Firebase Admin checks session revocation on every protected data access. Protected profile reads and updates require a verified email, and MongoDB selectors always use the session UID.
+The browser SDK handles Google sign-in (popup on the default Firebase auth domain; redirect only with the Auth Emulator) and explicit email registration/login. Unverified accounts stay in the temporary verification flow with resend and account switching. After verification, a recent ID token is exchanged for a five-day HttpOnly, SameSite=Lax cookie, Secure with a __Host- name on HTTPS. Browser SDK state is cleared after exchange. Firebase Admin checks session revocation on every protected data access. Protected profile reads and updates require a verified email, and MongoDB selectors always use the session UID.
 
-Firebase persistence is selected during SDK initialization, before redirect processing. A recent tab-scoped Google-attempt marker permits completing a Google user already restored by the SDK when the separate redirect result is empty; unrelated or stale SDK state is never reused. An incomplete redirect displays an explicit error. Local browser emulator URLs use the application's loopback hostname so localhost and 127.0.0.1 do not create different sites for helper storage; the Admin emulator endpoint remains independently configured.
+Firebase persistence is selected during SDK initialization, before redirect processing (emulator redirect flow). A recent tab-scoped Google-attempt marker permits completing a Google user already restored by the SDK when the separate redirect result is empty; unrelated or stale SDK state is never reused. An incomplete redirect displays an explicit error. Local browser emulator URLs use the application's loopback hostname so localhost and 127.0.0.1 do not create different sites for helper storage; the Admin emulator endpoint remains independently configured.
 
 `src/lib/server/profiles.ts` owns profile access through a reused official MongoDB driver pool. `scripts/db-indexes.ts` provisions the unique UID index. Profiles contain only UID, email, display name, color mode, style preference and update timestamp. Strict mutation schemas reject supplied ownership fields. Account edits display name and shows read-only email; Preferences edits color mode and design style. Their separate Server Actions use fresh authorization and an expected-account guard, updating only their own fields so stale tabs cannot overwrite the other section; explicit HTTP clients use `/api/profile`. Server reads call the profile module directly.
 
@@ -349,7 +379,7 @@ The browser applies these settings before navigation without a separate profile 
 
 Use shadcn primitives generated by the pinned CLI and existing components before adding new ones. Application-specific compositions are allowed; parallel primitive libraries are not. Semantic Tailwind/CSS tokens define light and dark appearance. next-themes persists system/light/dark choice under a Base-specific browser storage key and handles initial appearance before hydration.
 
-Interactive theme controls render a stable initial state until mounted. Root hydration suppression is limited to the html element modified by next-themes. Keyboard-visible focus, skip navigation, labelled icon controls, active route state, and modal focus management are part of the shell. Signed-out navigation contains only Home and the header shows a Sign in link (hidden on Account itself). Signed-in desktop and mobile navigation add the enabled Start run, Runs, Files and Saved artifacts routes, and the avatar menu trigger shows the sign-in provider photo (HTTPS only, falling back to an icon) and the profile display name (falling back to the sign-in name or email prefix), the menu shows the signed-in email and it contains Account, Credits, Notifications and Preferences (each only when its module is enabled), plus Administration for verified admins and Sign out. The shell derives its header title from the same route table as the sidebar and menu. Menu visibility is resolved on the server; destination authorization remains enforced independently. Protected pages send signed-out or unverified visitors to `/account?next=<path>`; after sign-in the browser resumes only a validated same-origin page path (`src/lib/return-path.ts`). Admin navigation is a client strip that marks the current section with `aria-current`, scrolls horizontally on small screens and includes a Design system link only in development, matching the showcase's development-only route.
+Interactive theme controls render a stable initial state until mounted. Root hydration suppression is limited to the html element modified by next-themes. Keyboard-visible focus, skip navigation, labelled icon controls, active route state, and modal focus management are part of the shell. Signed-out navigation contains only Home and the header shows a Sign in link (hidden on Account itself). Signed-in desktop and mobile navigation add the enabled Start run, Runs, Files and Saved artifacts routes, and the avatar menu trigger shows the sign-in provider photo (HTTPS only, falling back to an icon) and the profile display name (falling back to the sign-in name or email prefix), the menu shows the signed-in email and it contains Account, Credits, Notifications and Preferences (each only when its module is enabled), plus Administration for verified admins and Sign out. The shell derives its header title from the same route table as the sidebar and menu. Menu visibility is resolved on the server; destination authorization remains enforced independently. Protected pages send signed-out or unverified visitors to `/account?next=<path>`; after sign-in the browser resumes only a validated same-origin page path (`src/lib/return-path.ts`). On `/admin` paths a verified administrator's side menu becomes the grouped Administration menu (Commerce, People, AI, System, and More for extension sections without a known group), marking the current section with `aria-current`; everyone else keeps the public menu around the admin 404. The System group includes a Design system link only in development, matching the showcase's development-only route.
 
 Account holds identity only (display name and email). Preferences holds every setting: language and time zone, appearance, notification categories and browser diagnostics. Signed-out language choices apply through the locale cookie; signed-in language and time-zone changes apply immediately and are saved to the profile in the same action, so there is no separate save step. Appearance keeps an explicit save because the account value follows the user to every device: sign-in copies the saved theme and style into the browser once, and Preferences then shows and saves the browser's current look without overriding it. Destructive or paid actions (artifact and file deletion, Run cancel/restart, AI result acceptance/release, payment reconciliation, credit adjustments and role/status changes) ask for confirmation in an `AlertDialog` that states what will change.
 
@@ -374,7 +404,7 @@ and live acceptance are described in [VPS deployment](deployment.md).
 
 The opt-in [diagnostics API](diagnostics-api.md) is separate from browser diagnostics. Administrators issue expiring, capability-scoped grants from Application settings. Grants are generated server-side and copied once with their configured endpoint. MongoDB stores project/environment-scoped verifiers durably; Redis holds only rate-limit counters. Grants survive releases and Redis recreation, expire within the selected duration (up to 30 days), and are verified with scrypt, the issuer's Firebase status and the issuer's access revision. A grant permits read-only diagnostics across accounts, through dedicated projection readers that never seed, settle or create records. Each access writes a sanitized 30-day record before data is returned. The endpoint is disabled in production.
 
-`src/lib/diagnostics.ts` constructs records from an explicit allowlist: fixed event type, generated timestamp, bounded HTTP status, elapsed time and UUID request ID. Unknown/free-text fields never enter records. Server-only logging emits JSON with severity for API/helper completions and profile actions. Next.js `onRequestError` emits a safe event independently; it omits timing rather than inventing a request duration. No raw error, request URL, headers, body or identity is forwarded. Framework development output remains separate.
+`src/lib/diagnostics.ts` constructs records from an explicit allowlist: fixed event type, generated timestamp, bounded HTTP status, elapsed time and UUID request ID. Unknown/free-text fields never enter records. Server-only logging emits JSON with severity for API/helper completions and profile actions. Next.js `onRequestError` emits a safe event independently: `request-cancelled` (499, a warning) when React reports that the client closed a page render stream, otherwise `server-error` (500); it omits timing rather than inventing a request duration. No raw error, request URL, headers, body or identity is forwarded. Framework development output remains separate.
 
 Browser diagnostics default off in every document, retain at most 100 events in memory, and clear on disable/reload. The diagnostics panel on Preferences uses existing shadcn controls. Error listeners and the API helper record only sanitized metadata; there is no console interception, durable buffer, diagnostics upload or debug-header response mode.
 

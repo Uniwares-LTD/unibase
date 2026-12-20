@@ -15,7 +15,7 @@ import subprocess
 import sys
 from urllib.parse import urlsplit
 
-from environment import load
+from environment import load, assets_required
 
 
 def digest(value):
@@ -103,8 +103,14 @@ def inspect(root, project, revision, directory, environment="staging"):
     origin = urlsplit(runtime['APP_ORIGIN'])
     if origin.scheme != 'https' or origin.username or origin.path not in ('', '/'):
         raise ValueError('Staging HTTPS origin required')
-    if runtime.get('PAYMENTS_MODE', 'disabled') != 'disabled' or runtime.get('ASSET_STORE', 'mongo') != 'mongo':
-        raise ValueError('This milestone requires payments disabled and MongoDB assets')
+    if runtime.get('PAYMENTS_MODE', 'disabled') != 'disabled':
+        raise ValueError('This milestone requires payments disabled')
+    assets = assets_required(read_json(root / 'project.config.json'))
+    if assets and runtime.get('ASSET_STORE') != 's3':
+        raise ValueError('This milestone requires ASSET_STORE=s3 in the environment profile (object storage; the MongoDB byte store is for local work only)')
+    for setting in (('ASSET_S3_ENDPOINT', 'ASSET_S3_REGION', 'ASSET_S3_BUCKET') if assets else ()):
+        if not runtime.get(setting):
+            raise ValueError('Environment profile is missing ' + setting)
     required = {
         f'firebase-{environment}-service-account.json': ('project_id', 'client_email', 'private_key'),
         'cloudflare-discovery.json': ('apiToken',),
@@ -176,6 +182,25 @@ def inspect(root, project, revision, directory, environment="staging"):
         else:
             ai[variable] = value
     found['ai'] = ai
+    # Object-store credentials: one protected file each, beside the other per-app inputs.
+    # Required only on the new-host path, that is when this tool turns a host-input file into
+    # the new host's input and the project needs the store; an existing host keeps its own runtime.env.
+    storage = {}
+    new_host = (directory / f'{project}-{environment}-host-input.json').is_file()
+    for field, filename in (('accessKeyId', f'{environment}-asset-s3-access-key-id.txt'),
+                            ('secretAccessKey', f'{environment}-asset-s3-secret-access-key.txt')):
+        if not (assets and new_host):
+            continue
+        path = directory / project / environment / filename
+        if not path.is_file():
+            missing.append(project + '/' + environment + '/' + filename)
+            continue
+        value = path.read_text(encoding='utf-8-sig').strip()
+        if not value or any(c in value for c in '\r\n\0') or path.is_symlink():
+            invalid.append(project + '/' + environment + '/' + filename)
+        else:
+            storage[field] = value
+    found['assetStorage'] = storage
     return config, found, missing, invalid
 
 
@@ -191,7 +216,7 @@ def preview(root, project, revision, directory, environment="staging"):
         'manualOrAgentCheckpoints': [
             'Verify provider permissions; discovery credentials alone do not establish write access',
             'Create/reconcile destination Firebase web registration and Auth authorized domain; preserve shared project settings',
-            'Verify Google OAuth JavaScript origin and /__/auth/handler redirect in the provider console',
+            'Verify Google sign-in opens the Firebase popup on <project>.firebaseapp.com (no per-host OAuth origin/redirect registration needed)',
             'Create/reconcile destination Atlas readWrite user and approved host network access; retain its password',
             'Verify host routes, Docker networks and listener allocation through protected operator discovery',
             'Apply hostname route through the existing tunnel owner workflow',
@@ -229,6 +254,8 @@ def apply(plan, found, directory, expected):
         if set(host_input) != {'firebase', 'mongodbUri', 'firebaseApiKey', 'firebaseAppId'}:
             raise ValueError('Unexpected original host-input fields')
         host_input['redisPassword'] = (target / f'{environment}-redis-password.txt').read_text().strip()
+        if found.get('assetStorage'):
+            host_input['assetStorage'] = found['assetStorage']
         if found.get('ai'):
             host_input['ai'] = found['ai']
         prepared = target / (project + '-'+environment+'-host-input' + ('-ai' if found.get('ai') else '') + '.json')

@@ -15,6 +15,7 @@ import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 import { Textarea } from "./ui/textarea";
 import { Notice } from "./page-patterns";
+import { TransientNotice } from "./transient-notice";
 import {
   Select,
   SelectContent,
@@ -92,9 +93,8 @@ export function AdminCleanup({ defaultDays }: { defaultDays: number }) {
   return (
     <div className="space-y-4">
       <p>
-        Remove saved prompts and results from old finished executions, failed
-        upload references, or abandoned private uploads. Active and uncertain
-        executions are never included; billing, usage and audit records stay.
+        Removes old saved prompts, results and abandoned uploads. Billing and
+        audit records stay.
       </p>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -193,9 +193,7 @@ export function AdminCleanup({ defaultDays }: { defaultDays: number }) {
           </p>
 
           <p className="text-sm">
-            This is one bounded batch. Generate another preview for remaining
-            eligible content. Changed records are skipped rather than replaced
-            with new targets.
+            One batch at a time. Preview again for the rest.
           </p>
           <Button
             variant="outline"
@@ -274,7 +272,13 @@ export function AdminCleanup({ defaultDays }: { defaultDays: number }) {
           )}
         </div>
       )}
-      {message && <Notice tone={message.tone} title={message.text} />}
+      {message && (
+        <TransientNotice
+          resetKey={message}
+          tone={message.tone}
+          title={message.text}
+        />
+      )}
     </div>
   );
 }
@@ -330,11 +334,7 @@ export function PaymentReview({ enabled }: { enabled: boolean }) {
   }
   return (
     <div className="space-y-3">
-      <p>
-        Recheck an existing order against Stripe. Verified payments, refunds and
-        disputes update credits through the existing ledger. This does not issue
-        a refund or invent a payment outcome.
-      </p>
+      <p>Rechecks an order against Stripe. It never issues a refund.</p>
       {!enabled && (
         <p>Stripe reconciliation is disabled in this environment.</p>
       )}
@@ -398,7 +398,13 @@ export function PaymentReview({ enabled }: { enabled: boolean }) {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {message && <Notice tone={message.tone} title={message.text} />}
+      {message && (
+        <TransientNotice
+          resetKey={message}
+          tone={message.tone}
+          title={message.text}
+        />
+      )}
     </div>
   );
 }
