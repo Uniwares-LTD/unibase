@@ -171,6 +171,36 @@ class ConfigTests(unittest.TestCase):
                     config_module.validate(self.root, "staging", host_only=True)
                     config_module.validate(self.root, "staging")
 
+    def test_asset_rule_matches_the_shared_table_and_fails_closed_on_a_malformed_manifest(self):
+        table = json.loads((MODULE.parents[2] / "tests/fixtures/asset-module-rule.json").read_text())
+        self.assertEqual(len(table["cases"]), 128)
+        for case in table["cases"]:
+            self.assertEqual(config_module.asset_rule.assets_required({"modules": case["modules"]}), case["assets"], case["modules"])
+        import importlib
+        import sys
+        sys.path.insert(0, str(MODULE.parent))
+        try:
+            environment = importlib.import_module("environment")
+        finally:
+            sys.path.remove(str(MODULE.parent))
+        # One rule: the helper the environment tooling uses is the same code.
+        self.assertEqual(environment.assets_required.__code__.co_code, config_module.asset_rule.assets_required.__code__.co_code)
+        self.assertEqual(environment.unique_object.__code__.co_code, config_module.asset_rule.unique_object.__code__.co_code)
+        env = self.root / "staging/runtime.env"
+        env.write_text("".join(line + "\n" for line in env.read_text().splitlines() if not line.startswith(("ASSET_STORE=", "ASSET_S3_"))))
+        real = json.loads(config_module.MANIFEST.read_text())
+        without = {key: value for key, value in real.items() if key != "modules"}
+        for bad in (without, {**real, "modules": "files"}, {**real, "modules": None}, {**real, "modules": ["files", 3]}, {**real, "modules": {"files": True}}):
+            manifest = self.root / "manifest.json"
+            manifest.write_text(json.dumps(bad))
+            for module in (config_module.asset_rule, environment):
+                with self.subTest(bad=bad.get("modules", "missing"), module=module.__name__), self.assertRaisesRegex(ValueError, "modules"):
+                    module.assets_required(bad)
+            for host_only in (True, False):
+                with self.subTest(bad=bad.get("modules", "missing"), host_only=host_only), patch.object(config_module, "MANIFEST", manifest), \
+                        self.assertRaisesRegex(ValueError, "modules"):
+                    config_module.validate(self.root, "staging", host_only=host_only)
+
     def test_command_line_names_a_failing_setting_and_never_prints_a_value(self):
         import subprocess, sys
         env = self.root / "staging/runtime.env"

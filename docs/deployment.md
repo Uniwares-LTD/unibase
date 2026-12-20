@@ -362,8 +362,8 @@ What the template does:
   (`requiredModuleConfigurations` has `assets` or `runs`: the `files` module, or `runs` with
   `credits`); a derived project without them needs no bucket and its workers start.
 - The Python deployment tooling cannot import that TypeScript set. It applies the same rule to
-  the `modules` list in `project.config.json` (`assets_required` in `scripts/deploy/environment.py`,
-  mirrored in `config.py`): with `files`, or `runs` and `credits`, it enforces everything below;
+  the `modules` list in `project.config.json` (`assets_required` in `scripts/deploy/asset_rule.py`, shared by every script;
+  `tests/fixtures/asset-module-rule.json` pins it to the TypeScript set for every module selection): with `files`, or `runs` and `credits`, it enforces everything below;
   without them it asks for no bucket. A project extension that needs the store while keeping
   both modules off must keep one of them on or enforce its own checks.
   Local work and tests keep the credential-free MongoDB default. The template has no file

@@ -1,4 +1,5 @@
 """Validate fixed Unibase host inputs without evaluating env files as shell code."""
+import importlib.util
 import json
 import re
 import sys
@@ -8,6 +9,9 @@ from urllib.parse import urlsplit, unquote
 from uuid import UUID
 
 
+_spec = importlib.util.spec_from_file_location("asset_rule", Path(__file__).with_name("asset_rule.py"))
+asset_rule = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(asset_rule)
 MANIFEST = Path(__file__).resolve().parents[2] / "project.config.json"
 
 
@@ -137,9 +141,11 @@ def validate(root, target, runtime_file=None, host_only=False):
     # the tracked profile is merged in (host_only), when only the two private credentials must
     # already be there; the public settings (ASSET_STORE, endpoint, region, bucket) come from
     # the profile and are checked on the merged file. Names are reported, never values.
-    # Mirrors assets_required() in environment.py (this script runs standalone on the host).
-    modules = set(manifest.get("modules", []))
-    assets = "files" in modules or ("runs" in modules and "credits" in modules)
+    # One rule (asset_rule.py), loaded by path because this script runs standalone on the host.
+    try:
+        assets = asset_rule.assets_required(manifest)
+    except ValueError as error:
+        raise SettingError(str(error))
     if assets and not host_only and env.get("ASSET_STORE") != "s3":
         raise SettingError("ASSET_STORE must be s3 for a deployed environment")
     for required in (("ASSET_S3_ACCESS_KEY_ID", "ASSET_S3_SECRET_ACCESS_KEY") if assets else ()):

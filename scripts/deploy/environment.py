@@ -6,6 +6,7 @@ from pathlib import Path
 from ipaddress import ip_network
 from urllib.parse import urlsplit
 from release_settings import settings_for
+from asset_rule import assets_required, read_unique_json, unique_object  # noqa: F401 (re-exported)
 
 ROOT = Path(__file__).resolve().parents[2]
 SECRET_KEYS = {
@@ -13,31 +14,6 @@ SECRET_KEYS = {
     "DIFY_MANAGEMENT_KEY", "DIFY_CREDENTIAL_ENCRYPTION_KEY", "PERSONA_COMPLETION_API_KEY",
     "ASSET_S3_ACCESS_KEY_ID", "ASSET_S3_SECRET_ACCESS_KEY",
 }
-
-
-def unique_object(pairs):
-    """JSON object hook: a repeated key would silently let the later one win."""
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("Duplicate key in tracked configuration: " + key)
-        result[key] = value
-    return result
-
-
-def read_unique_json(text):
-    return json.loads(text, object_pairs_hook=unique_object)
-
-
-def assets_required(manifest):
-    """The private asset store is needed when the files module or the credit-backed runs module is on.
-
-    Mirrors requiredModuleConfigurations ("assets" or "runs") in src/lib/project.ts for the
-    core modules; a project extension that declares its own asset use must keep these modules on
-    or select the store itself.
-    """
-    modules = set(manifest.get("modules", []))
-    return "files" in modules or ("runs" in modules and "credits" in modules)
 
 
 def load(target, root=ROOT, require_connections=True):

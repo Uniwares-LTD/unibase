@@ -26,7 +26,7 @@ the database in a shared environment. The first-staging helpers also accepted on
 - The requirement applies to projects whose enabled modules use the store: `files`, or `runs`
   with `credits` (the rule behind `requiredModuleConfigurations` in `src/lib/project.ts`).
   Boot checks use that set directly. The Python deployment tooling cannot import it, so it
-  applies the same rule to the `modules` list of `project.config.json`; a project extension
+  applies the same rule to the `modules` list of `project.config.json` (`scripts/deploy/asset_rule.py`; a shared fixture test keeps both equal, and a malformed `modules` fails closed); a project extension
   that needs the store with both modules off must keep one on or add its own checks. A project
   without them needs no bucket.
 - Redis runs with `noeviction` and an explicit ceiling (see
