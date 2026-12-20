@@ -23,8 +23,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 - **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
   the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
   unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.
-  The tracked staging and production profiles select `ASSET_STORE=s3` with empty
-  `ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and `ASSET_S3_BUCKET`; the release checks name
+  The tracked staging and production profiles select `ASSET_STORE=s3`; staging names
+  Unibase's own bucket, and production leaves `ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and
+  `ASSET_S3_BUCKET` empty. The release checks name
   any missing setting, and require the host's `ASSET_S3_ACCESS_KEY_ID` and
   `ASSET_S3_SECRET_ACCESS_KEY` before the profile merge. `prepare-host.py`,
   `staging-setup.py` (new hosts: two protected credential files) and `provision.py` accept
