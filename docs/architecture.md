@@ -157,10 +157,14 @@ stored data actually changes. Review existing-data compatibility and rollback
 before dropping indexes or rewriting records. `db:indexes` is idempotent index
 setup; never import the source project's destructive reset.
 
-Binary data is stored in the object store with only references in MongoDB; see
-[binary data storage](deployment.md#binary-data-storage). A request that consumes an
-upload records its result marker in the same transaction as the effect and deletes
-stored objects only after that transaction commits.
+Outside local work, bytes are stored in the object store (`ASSET_STORE=s3`) with only
+references, digests and byte counts in MongoDB; the MongoDB byte store is accepted only when
+`APP_ENV` is local or unset, and the web app and both workers refuse to start otherwise
+([ADR 0001](decisions/0001-binary-data-in-object-storage.md), [binary data storage](deployment.md#binary-data-storage)).
+Local work and tests may still store bytes in MongoDB, and legacy MongoDB bytes remain readable
+after an environment switches to `s3`. A request that consumes an upload records its result
+marker in the same transaction as the effect and deletes stored objects only after that
+transaction commits.
 
 Deployed MongoDB round trips cost tens of milliseconds each; locally they cost about
 one. Count each request's commands and apply the Handbook's

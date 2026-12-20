@@ -20,11 +20,19 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
-- **Guidance for derived projects**: documents the object store for bytes (and that the
-  template's default and first-staging helpers still use MongoDB), Redis memory sizing with
-  `noeviction`, the by-hand route for before-release migrations where an environment has
-  no recovery set-up, idempotent consumption of uploads and the template's workflow prompt
-  rules. Documentation only.
+- **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
+  the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
+  unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.
+  The tracked staging and production profiles select `ASSET_STORE=s3` with empty
+  `ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and `ASSET_S3_BUCKET`; the release checks name
+  any missing setting, and require the host's `ASSET_S3_ACCESS_KEY_ID` and
+  `ASSET_S3_SECRET_ACCESS_KEY` before the profile merge. `prepare-host.py`,
+  `staging-setup.py` (new hosts: two protected credential files) and `provision.py` accept
+  and require `s3`; the project initializer writes `s3` for shared profiles. Legacy MongoDB
+  bytes stay readable. Redis runs with `--maxmemory 64mb --maxmemory-policy noeviction`
+  and an 80 MB container limit (rate-limit counters only). Also documents Redis sizing,
+  the by-hand route for before-release migrations where an environment has no recovery
+  set-up, idempotent consumption of uploads and the template's workflow prompt rules.
 
 - **Agent command gates**: agent clients no longer prompt for `git push`,
   `git branch -D`, `gh pr merge`, `gh pr create`, `gh pr review`, `gh pr close`, `gh pr reopen` or
@@ -226,6 +234,19 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   recommended. Documentation only.
 
 ### Upgrade notes
+
+Object store (action needed before the next release of each shared environment): create a
+private bucket and a credential scoped to it; set `ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and
+`ASSET_S3_BUCKET` in `deploy/environments/staging.json` (and `production.json`) by a reviewed
+change; put `ASSET_S3_ACCESS_KEY_ID` and `ASSET_S3_SECRET_ACCESS_KEY` in the host's private
+`runtime.env` (new hosts: the two protected files named in the deployment guide). Until then a
+release stops at the profile or host check naming the missing setting and the running release
+is untouched. Existing MongoDB bytes stay readable; check whether an environment holds any and
+record the result; nothing is migrated. Merging this update overwrites a profile that still says
+`ASSET_STORE=mongo`; keep local on `mongo`. Review `deploy/compose.yml` (Redis memory) against
+your own use of Redis and raise `--maxmemory` and the container limit together if you store
+more than counters. Derived-project code that calls `parseAssetConfig` with a non-local
+`APP_ENV` and no `s3` now throws.
 
 Publish reviewed Handbook and regenerate consumer references, then publish compatible
 Infrastructure/application artifacts and update immutable executor/source pins. Install

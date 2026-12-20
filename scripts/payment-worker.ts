@@ -16,6 +16,7 @@ import { parseAuthConfig } from "../src/lib/config/auth";
 import { parseDatabaseConfig } from "../src/lib/config/database";
 import { parsePaymentMode } from "../src/lib/config/credits";
 import { parseStripeConfig } from "../src/lib/config/payments";
+import { parseAssetConfig } from "../src/lib/config/assets";
 import {
   maintainCredits,
   processOnePaymentNotice,
@@ -38,6 +39,8 @@ process.on("SIGINT", () => {
 });
 async function main() {
   const base = parseConfig(process.env);
+  // Refuse to start on a byte-store setting that the app would reject (ADR 0001).
+  parseAssetConfig(process.env);
   const databaseConfig = parseDatabaseConfig(
     process.env,
     base.server.environment,

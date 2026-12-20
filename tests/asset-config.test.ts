@@ -52,3 +52,23 @@ test("private asset config defaults to Mongo and validates explicit server-only 
     parseAssetConfig({ ...env, ASSET_S3_ENDPOINT: "http://127.0.0.1:9000" }),
   );
 });
+
+test("the MongoDB byte store, explicit or by default, is refused outside local work", () => {
+  for (const APP_ENV of ["staging", "production"])
+    for (const env of [{ APP_ENV }, { APP_ENV, ASSET_STORE: "mongo" }])
+      assert.throws(
+        () => parseAssetConfig(env),
+        (error: unknown) => {
+          assert.ok(error instanceof Error);
+          assert.match(error.message, /ASSET_STORE=s3/);
+          return true;
+        },
+      );
+  // Local work keeps the credential-free default; an unset APP_ENV is local.
+  for (const env of [
+    {},
+    { APP_ENV: "local" },
+    { APP_ENV: "local", ASSET_STORE: "mongo" },
+  ])
+    assert.deepEqual(parseAssetConfig(env), { mode: "mongo" });
+});
