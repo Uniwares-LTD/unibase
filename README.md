@@ -254,8 +254,8 @@ under the normal authorization boundary. See [template details](src/lib/server/r
 Saved artifact revisions are expandable, with the latest revision open by
 default. Each revision displays its own retained images and approval/source Run.
 
-Use the existing `ASSET_STORE=s3` and `ASSET_S3_*` settings for a private bucket;
-MongoDB storage remains the local default. Run `npm run db:indexes` for the new
+Use `ASSET_STORE=s3` and the `ASSET_S3_*` settings for a private bucket (required outside
+local work); MongoDB storage remains the local default only. Run `npm run db:indexes` for the new
 collections. Keep encryption secrets stable to resume accepted attempts. See
 [Runs](docs/runs.md) and [MCP](docs/mcp.md) for ownership, billing and callback rules.
 

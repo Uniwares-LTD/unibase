@@ -187,6 +187,26 @@ restore rehearsal remain pending. Production activation, Dify functional accepta
 shared-service consolidation remain explicit follow-ups. Never restore a database
 as an automatic response to failed deployment.
 
+### Environments without a recovery set-up
+
+The controlled migration route needs the environment's recovery set-up: the off-host
+backup destination, key recovery and the host's recovery file (Infrastructure owns its
+installation). Where it is missing, use the interim by-hand route below for a migration
+declared `releasePhase: before-release` (for example a reset that deletes data), which
+must still run in the release window. The read-only `migrations` report works without
+the set-up.
+
+The route needs the owner's approval of that one migration, named by its id. The approval
+covers nothing else: not other migrations, other data operations, restores or deployments.
+Steps: stop the writers, take a backup and verify it, run the candidate image's own
+`migration-runner.cjs` with the environment's `runtime.env`, and read `--status --json` and
+the `migrations` report back before and after. If a required backup cannot be made or
+verified, stop and report; do not run the migration. The runner skips ids already recorded
+in its ledger, so a repeated run applies only what is missing. Record the route and the
+follow-up to install the recovery set-up in that project's own deployment guide, per
+environment. It is an operator action, not a release outcome; image rollback restores no
+data, and a rollback after such a migration needs the owner's review of the recorded id.
+
 ## Restricted first-staging control path
 
 Infrastructure installs a reviewed Git archive under
@@ -323,6 +343,91 @@ connections. Without it the initializer clears source SSH/provider/owner connect
 and derives fresh project names, databases/users, paths, workflow labels and suggested
 ports/subnets. Profiles allow only the documented public connection sections; they
 never carry credentials. Review host allocations even when using suggested values.
+
+### Binary data storage
+
+Bytes (pictures, variants, copies, private files, evidence images) belong in the object
+store, never in the database; the database keeps metadata, byte counts, digests and object
+references. The decision is [ADR 0001](decisions/0001-binary-data-in-object-storage.md);
+the Handbook's [binary data and queue stores](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#binary-data-and-queue-stores)
+holds the general rules.
+
+What the template does:
+
+- `parseAssetConfig` (`src/lib/config/assets.ts`) refuses the MongoDB byte store, whether
+  `ASSET_STORE=mongo` or unset, unless `APP_ENV` is `local` or unset. The error names the
+  setting and never a value. The web app (`src/instrumentation.ts`), the payment worker
+  and the AI worker call it at start and stop on a refusal; every use calls it again. Start-up
+  and `check-env` call it only when the project's enabled modules need the store
+  (`requiredModuleConfigurations` has `assets` or `runs`: the `files` module, or `runs` with
+  `credits`); a derived project without them needs no bucket and its workers start.
+- The Python deployment tooling cannot import that TypeScript set. It applies the same rule to
+  the `modules` list in `project.config.json` (`assets_required` in `scripts/deploy/asset_rule.py`, shared by every script;
+  `tests/fixtures/asset-module-rule.json` pins it to the TypeScript set for every module selection): with `files`, or `runs` and `credits`, it enforces everything below;
+  without them it asks for no bucket. A project extension that needs the store while keeping
+  both modules off must keep one of them on or enforce its own checks.
+  Local work and tests keep the credential-free MongoDB default. The template has no file
+  store; a derived project that wants one adds it for local work only.
+- Tracked staging and production profiles select `ASSET_STORE=s3` and carry the public
+  settings `ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and `ASSET_S3_BUCKET`. They are `null`
+  in the template because it has no bucket; the owner sets them in each profile.
+  `scripts/deploy/environment.py` rejects a live profile that does not select `s3` or
+  leaves one of the three empty, naming the setting. The local profile stays on `mongo`.
+- The access key and secret (`ASSET_S3_ACCESS_KEY_ID`, `ASSET_S3_SECRET_ACCESS_KEY`) live
+  only in the host's private `runtime.env`. `scripts/deploy/config.py` runs twice in a
+  release: `config.py <config> <target> --host-only` before the profile merge requires only
+  those two on the host file, and `config.py <config> <target> <merged-file>` after
+  the merge requires `ASSET_STORE=s3`, the three public settings and an HTTPS endpoint
+  without credentials, path, query or fragment. A failure names the setting, never a value,
+  and happens before any container is started (the pre-merge check before the candidate
+  release directory is created), so the running release is untouched. `scripts/deploy/provision.py` stops before any provider change when either
+  credential is missing from the host file.
+- `prepare-host.py` and `staging-setup.py` (first-staging helpers) require `s3` for a project that uses the store. For a
+  new host (a host-input file exists), `staging-setup.py` reads the two credentials from protected files
+  `<project>/<environment>/<environment>-asset-s3-access-key-id.txt` and
+  `...-secret-access-key.txt` and passes them in the host input; an existing host keeps its
+  own `runtime.env`.
+- Existing data: the code reads legacy MongoDB bytes (`Run` image `base64` fields and
+  GridFS private-file parts) whatever the configured store, and deletes them with their
+  owner, so switching an environment to `s3` orphans nothing. New writes go to the object
+  store only. The template migrates no old data. Whether a given deployed environment
+  holds such data cannot be read from the repository; check its `runs` image fields and
+  `privateFileBytes.files` before the switch and record the result in that environment's
+  own record. Rolling back to an earlier image also keeps working, as that image reads `s3`
+  too.
+
+Owner steps before the first release after this change, per environment (staging and, when
+activated, production): create a private bucket and a credential scoped to its prefix; set
+`ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and `ASSET_S3_BUCKET` in the tracked profile through
+a reviewed change; place `ASSET_S3_ACCESS_KEY_ID` and `ASSET_S3_SECRET_ACCESS_KEY` in the
+host's private `runtime.env`. Until then the release stops at the profile check or the host
+check, naming the missing setting, and the running release continues to serve.
+
+### Redis memory
+
+The template's Redis holds only counters: the account-scoped request counters
+(`windowScript` in `src/lib/server/rate-limit.ts`, which sets a 60 second expiry) and the
+diagnostics grant limiter (`src/lib/server/diagnostics/grant-store.ts`). It runs without
+persistence. Sizing: a counter key is about 90 bytes of name plus value and bookkeeping,
+so roughly 200 bytes in memory, and it lives 60 seconds. An account holds at most six
+counters (one per request policy), so 64 MB holds about 320,000 live counters, which is
+about 53,000 accounts using every policy within the same minute. That is far above what the
+template's single 1 vCPU application container can serve, so the ceiling is never reached
+in normal use. The container therefore runs with
+`--maxmemory 64mb --maxmemory-policy noeviction` and a container limit of 96 MB; the extra
+32 MB covers allocator fragmentation, client buffers and the server's own overhead, which
+`maxmemory` does not count. When Redis is full it refuses writes, the request protection
+answers 503 (fails closed) and no counter is silently dropped. The readiness probe only
+sends a `PING`, which a full instance still answers, so readiness does not detect a full
+Redis, and the template ships no memory alert; a project that needs one adds an
+`INFO memory` check or host monitoring. Raise both numbers together if the request limits
+or the number of accounts grow, and check the host has the memory. Recreating the container
+resets the counters once; grants and credentials are in MongoDB and survive.
+
+A project that adds data to Redis that must not vanish silently, such as upload parts,
+re-derives the ceiling from its own limits (rate times lifetime times entry size) and
+follows the Handbook's [binary data and queue stores](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#binary-data-and-queue-stores)
+for expiry, removal order and release timing.
 
 ## Secrets and one-time access bootstrap
 
