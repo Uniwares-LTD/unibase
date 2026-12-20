@@ -836,6 +836,12 @@ the shared admin key in routine workflows.
   Restore requires `npm run deploy:ops -- restore staging --backup-id SNAPSHOT --destination DATABASE`
   with an exact full restic snapshot and explicit database. Use the approved configured
   database or its `_rehearsal_NAME` destination; see Infrastructure's recovery procedure.
+  Backups need the host's root-private `recovery.json` and restic password file. The restic
+  password encrypts every backup: keep exactly one other copy, in the application owner's
+  password manager under a named entry (for example "APP ENVIRONMENT – backup repository
+  password"), record that name and holder in the app's deployment guide, and never ask for,
+  print or commit the value. Losing both copies makes every backup unreadable. Each
+  environment gets its own repository and password.
 
 DIGEST/SNAPSHOT are outputs of the preceding operation, not values inferred from a
 hostname. Commands reject missing identities. Source candidate artifacts are retained
