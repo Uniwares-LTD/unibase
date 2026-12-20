@@ -96,7 +96,7 @@ services:
     tmpfs:
       - /data:uid=1001,gid=1001,mode=0700
     networks: [application]
-    mem_limit: 80m
+    mem_limit: 96m
   ingress:
     image: ${NGINX_IMAGE:?required}
     user: "101:101"

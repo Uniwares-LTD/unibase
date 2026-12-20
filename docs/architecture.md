@@ -160,11 +160,12 @@ setup; never import the source project's destructive reset.
 Outside local work, bytes are stored in the object store (`ASSET_STORE=s3`) with only
 references, digests and byte counts in MongoDB; the MongoDB byte store is accepted only when
 `APP_ENV` is local or unset, and the web app and both workers refuse to start otherwise
+(for projects whose enabled modules use the store: `files`, or `runs` with `credits`)
 ([ADR 0001](decisions/0001-binary-data-in-object-storage.md), [binary data storage](deployment.md#binary-data-storage)).
 Local work and tests may still store bytes in MongoDB, and legacy MongoDB bytes remain readable
-after an environment switches to `s3`. A request that consumes an upload records its result
-marker in the same transaction as the effect and deletes stored objects only after that
-transaction commits.
+after an environment switches to `s3`. A project that stores bytes should also follow the
+Handbook's [binary data and queue stores](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#binary-data-and-queue-stores)
+for upload consumption and deletion order; the template adds no behaviour of its own there.
 
 Deployed MongoDB round trips cost tens of milliseconds each; locally they cost about
 one. Count each request's commands and apply the Handbook's

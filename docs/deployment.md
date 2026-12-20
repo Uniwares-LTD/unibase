@@ -357,7 +357,15 @@ What the template does:
 - `parseAssetConfig` (`src/lib/config/assets.ts`) refuses the MongoDB byte store, whether
   `ASSET_STORE=mongo` or unset, unless `APP_ENV` is `local` or unset. The error names the
   setting and never a value. The web app (`src/instrumentation.ts`), the payment worker
-  and the AI worker call it at start and stop on a refusal; every use calls it again.
+  and the AI worker call it at start and stop on a refusal; every use calls it again. Start-up
+  and `check-env` call it only when the project's enabled modules need the store
+  (`requiredModuleConfigurations` has `assets` or `runs`: the `files` module, or `runs` with
+  `credits`); a derived project without them needs no bucket and its workers start.
+- The Python deployment tooling cannot import that TypeScript set. It applies the same rule to
+  the `modules` list in `project.config.json` (`assets_required` in `scripts/deploy/environment.py`,
+  mirrored in `config.py`): with `files`, or `runs` and `credits`, it enforces everything below;
+  without them it asks for no bucket. A project extension that needs the store while keeping
+  both modules off must keep one of them on or enforce its own checks.
   Local work and tests keep the credential-free MongoDB default. The template has no file
   store; a derived project that wants one adds it for local work only.
 - Tracked staging and production profiles select `ASSET_STORE=s3` and carry the public
@@ -367,14 +375,15 @@ What the template does:
   leaves one of the three empty, naming the setting. The local profile stays on `mongo`.
 - The access key and secret (`ASSET_S3_ACCESS_KEY_ID`, `ASSET_S3_SECRET_ACCESS_KEY`) live
   only in the host's private `runtime.env`. `scripts/deploy/config.py` runs twice in a
-  release: before the profile merge it requires only those two on the host file, and after
-  the merge it requires `ASSET_STORE=s3`, the three public settings and an HTTPS endpoint
+  release: `config.py <config> <target> --host-only` before the profile merge requires only
+  those two on the host file, and `config.py <config> <target> <merged-file>` after
+  the merge requires `ASSET_STORE=s3`, the three public settings and an HTTPS endpoint
   without credentials, path, query or fragment. A failure names the setting, never a value,
-  and happens before the candidate release directory is created, so the running release is
-  untouched. `scripts/deploy/provision.py` stops before any provider change when either
+  and happens before any container is started (the pre-merge check before the candidate
+  release directory is created), so the running release is untouched. `scripts/deploy/provision.py` stops before any provider change when either
   credential is missing from the host file.
-- `prepare-host.py` and `staging-setup.py` (first-staging helpers) accept only `s3`. For a
-  new host, `staging-setup.py` reads the two credentials from protected files
+- `prepare-host.py` and `staging-setup.py` (first-staging helpers) require `s3` for a project that uses the store. For a
+  new host (a host-input file exists), `staging-setup.py` reads the two credentials from protected files
   `<project>/<environment>/<environment>-asset-s3-access-key-id.txt` and
   `...-secret-access-key.txt` and passes them in the host input; an existing host keeps its
   own `runtime.env`.
@@ -405,12 +414,15 @@ counters (one per request policy), so 64 MB holds about 320,000 live counters, w
 about 53,000 accounts using every policy within the same minute. That is far above what the
 template's single 1 vCPU application container can serve, so the ceiling is never reached
 in normal use. The container therefore runs with
-`--maxmemory 64mb --maxmemory-policy noeviction` and a limit of 80 MB (25 percent above the
-ceiling for the server's own overhead). When Redis is full it refuses writes, the request
-protection answers 503 (fails closed) and no counter is silently dropped. Raise both
-numbers together if the request limits or the number of accounts grow, check the host has
-the memory, and alert near 80 percent of `maxmemory`. Recreating the container resets the
-counters once; grants and credentials are in MongoDB and survive.
+`--maxmemory 64mb --maxmemory-policy noeviction` and a container limit of 96 MB; the extra
+32 MB covers allocator fragmentation, client buffers and the server's own overhead, which
+`maxmemory` does not count. When Redis is full it refuses writes, the request protection
+answers 503 (fails closed) and no counter is silently dropped. The readiness probe only
+sends a `PING`, which a full instance still answers, so readiness does not detect a full
+Redis, and the template ships no memory alert; a project that needs one adds an
+`INFO memory` check or host monitoring. Raise both numbers together if the request limits
+or the number of accounts grow, and check the host has the memory. Recreating the container
+resets the counters once; grants and credentials are in MongoDB and survive.
 
 A project that adds data to Redis that must not vanish silently, such as upload parts,
 re-derives the ceiling from its own limits (rate times lifetime times entry size) and

@@ -30,13 +30,22 @@ def report(before, after):
              'No host-profile change detected; control scripts and provider changes still require review.') + '\n')
 
 
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('Duplicate key in tracked configuration: ' + key)
+        result[key] = value
+    return result
+
+
 def main():
     base, head = sys.argv[1:3]
     if not all(re.fullmatch(r'[a-f0-9]{40}', sha) for sha in (base, head)):
         raise ValueError('Expected commit identities')
     reports=[]
     for target in ('staging','production'):
-        configs = [json.loads(subprocess.check_output(['git', 'show', sha + ':deploy/environments/'+target+'.json']))
+        configs = [json.loads(subprocess.check_output(['git', 'show', sha + ':deploy/environments/'+target+'.json']), object_pairs_hook=unique)
                    for sha in (base, head)]
         reports.append(target+': '+report(*configs))
     control=subprocess.check_output(['git','diff','--name-only',base,head,'--','scripts/deploy','deploy/compose.yml','deploy/nginx.conf','deploy/contract.json']).decode().splitlines()

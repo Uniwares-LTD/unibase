@@ -275,7 +275,9 @@ OAuth, arbitrary remote plugins, and an admin catalog are outside this version.
 
 ### Workflow prompts and tool contracts
 
-Principles are in the Handbook's [workflow prompts and tool contracts](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#workflow-prompts-and-tool-contracts).
+This section is guidance for derived projects that author LLM workflows; the template ships
+no prompt-size test or decision replay corpus. Principles are in the Handbook's
+[workflow prompts and tool contracts](https://github.com/Uniwares-LTD/handbook/blob/main/docs/guidance/engineering.md#workflow-prompts-and-tool-contracts).
 For Dify and these tools:
 
 - State every argument shape, allowed value and identifier rule a tool validates in the

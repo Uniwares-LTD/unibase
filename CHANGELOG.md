@@ -29,10 +29,13 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   `ASSET_S3_SECRET_ACCESS_KEY` before the profile merge. `prepare-host.py`,
   `staging-setup.py` (new hosts: two protected credential files) and `provision.py` accept
   and require `s3`; the project initializer writes `s3` for shared profiles. Legacy MongoDB
-  bytes stay readable. Redis runs with `--maxmemory 64mb --maxmemory-policy noeviction`
-  and an 80 MB container limit (rate-limit counters only). Also documents Redis sizing,
-  the by-hand route for before-release migrations where an environment has no recovery
-  set-up, idempotent consumption of uploads and the template's workflow prompt rules.
+  bytes stay readable. The checks apply only to projects whose modules use the store
+  (`files`, or `runs` with `credits`). `config.py` takes an explicit `--host-only` flag, and
+  tracked profile JSON with a repeated key is rejected naming the key. Redis runs with
+  `--maxmemory 64mb --maxmemory-policy noeviction` and a 96 MB container limit
+  (rate-limit counters only). Also documents Redis sizing, the by-hand route for
+  before-release migrations where an environment has no recovery set-up and guidance on
+  workflow prompts for projects that author LLM workflows.
 
 - **Agent command gates**: agent clients no longer prompt for `git push`,
   `git branch -D`, `gh pr merge`, `gh pr create`, `gh pr review`, `gh pr close`, `gh pr reopen` or
@@ -241,9 +244,14 @@ private bucket and a credential scoped to it; set `ASSET_S3_ENDPOINT`, `ASSET_S3
 change; put `ASSET_S3_ACCESS_KEY_ID` and `ASSET_S3_SECRET_ACCESS_KEY` in the host's private
 `runtime.env` (new hosts: the two protected files named in the deployment guide). Until then a
 release stops at the profile or host check naming the missing setting and the running release
-is untouched. Existing MongoDB bytes stay readable; check whether an environment holds any and
-record the result; nothing is migrated. Merging this update overwrites a profile that still says
-`ASSET_STORE=mongo`; keep local on `mongo`. Review `deploy/compose.yml` (Redis memory) against
+is untouched. A project without the `files` module and without `runs` plus `credits` needs no
+bucket; its profiles and host need no change. Existing MongoDB bytes stay readable; check
+whether an environment holds any and record the result; nothing is migrated. A project that is
+already on `s3` keeps its own `ASSET_S3_*` values: after the merge, check that its
+`deploy/environments/*.json` still hold them (a conflicting merge must not leave a repeated key;
+the tooling now rejects one, naming it) and run the release preflight on the merged profile.
+Keep local on `mongo`. Deployment scripts that call `config.py` themselves must pass `--host-only`
+for the pre-merge check (two arguments now mean the full check). Review `deploy/compose.yml` (Redis memory) against
 your own use of Redis and raise `--maxmemory` and the container limit together if you store
 more than counters. Derived-project code that calls `parseAssetConfig` with a non-local
 `APP_ENV` and no `s3` now throws.

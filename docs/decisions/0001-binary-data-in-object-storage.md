@@ -23,12 +23,18 @@ the database in a shared environment. The first-staging helpers also accepted on
 - Tracked staging and production profiles select `s3`; their public settings are empty
   in the template until a bucket exists. Release tooling names any missing setting and
   requires the two credentials on the host before the profile merge.
+- The requirement applies to projects whose enabled modules use the store: `files`, or `runs`
+  with `credits` (the rule behind `requiredModuleConfigurations` in `src/lib/project.ts`).
+  Boot checks use that set directly. The Python deployment tooling cannot import it, so it
+  applies the same rule to the `modules` list of `project.config.json`; a project extension
+  that needs the store with both modules off must keep one on or add its own checks. A project
+  without them needs no bucket.
 - Redis runs with `noeviction` and an explicit ceiling (see
   [Redis memory](../deployment.md#redis-memory)).
 
 ## Consequences
 
-- Each shared environment needs a bucket, its three public settings in the profile and
+- Each shared environment of a project that uses the store needs a bucket, its three public settings in the profile and
   two credentials on the host before its next release; until then the release stops
   early and the running release is untouched. The owner steps are in the
   [deployment guide](../deployment.md#binary-data-storage).

@@ -2,6 +2,7 @@ import importlib.util
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 MODULE = Path(__file__).resolve().parents[2] / "scripts/deploy/config.py"
@@ -140,6 +141,35 @@ class ConfigTests(unittest.TestCase):
             env.write_text("".join(line + "\n" for line in host_only.splitlines() if not line.startswith(name + "=")))
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, name):
                 config_module.validate(self.root, "staging", host_only=True)
+
+    def test_host_only_flag_is_explicit_on_the_command_line(self):
+        import subprocess, sys
+        env = self.root / "staging/runtime.env"
+        full = env.read_text()
+        public = ("ASSET_STORE=", "ASSET_S3_ENDPOINT=", "ASSET_S3_REGION=", "ASSET_S3_BUCKET=")
+        env.write_text("".join(line + "\n" for line in full.splitlines() if not line.startswith(public)))
+        def run(*extra):
+            return subprocess.run([sys.executable, str(MODULE), str(self.root), "staging", *extra], capture_output=True, text=True)
+        self.assertEqual(run("--host-only").returncode, 0)
+        # Without the flag, two arguments mean the full check, which needs the public settings.
+        result = run()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("ASSET_STORE", result.stderr)
+        self.assertNotEqual(run("--host-only", str(env)).returncode, 0)
+
+    def test_a_project_without_the_asset_modules_needs_no_bucket_settings(self):
+        env = self.root / "staging/runtime.env"
+        env.write_text("".join(line + "\n" for line in env.read_text().splitlines() if not line.startswith(("ASSET_STORE=", "ASSET_S3_"))))
+        for modules, needed in ((["mcp"], False), (["credits", "runs"], True), (["runs"], False), (["files"], True)):
+            manifest = self.root / "manifest.json"
+            manifest.write_text(json.dumps({**json.loads(config_module.MANIFEST.read_text()), "modules": modules}))
+            with self.subTest(modules=modules), patch.object(config_module, "MANIFEST", manifest):
+                if needed:
+                    with self.assertRaisesRegex(ValueError, "ASSET_S3_ACCESS_KEY_ID"):
+                        config_module.validate(self.root, "staging", host_only=True)
+                else:
+                    config_module.validate(self.root, "staging", host_only=True)
+                    config_module.validate(self.root, "staging")
 
     def test_command_line_names_a_failing_setting_and_never_prints_a_value(self):
         import subprocess, sys
