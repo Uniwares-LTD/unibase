@@ -40,7 +40,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 - **Agent guidance**: the repository adapter covers account tests on small computers and
   without a `python` command, reading every page of a list, and keeping warnings, help
-  text and unsaved input when a screen is redesigned.
+  text and unsaved input when a screen is redesigned. It also explains how to read a
+  `validate:changed` result, how to run it on a small computer and how to prove a change
+  to the template.
 - **Agent command gates**: agent clients no longer prompt for `git push`,
   `git branch -D`, `gh pr merge`, `gh pr create`, `gh pr review`, `gh pr close`, `gh pr reopen` or
   `gh project item-archive`, following the shared Handbook gate list.

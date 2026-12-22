@@ -95,7 +95,16 @@ Refresh generated inventories/assets and skill hashes only for reviewed changes.
 
 Use a separate read-only review of the final diff against the task contract.
 Fix actionable in-scope defects and report stale/missing evidence honestly.
-No local reviewer role is installed; delegation needs session authorization.
+The managed `reviewer` in `.claude/agents` needs the task's Handbook path and full
+revision in its brief. Delegation needs session authorization.
+Read the `report.md` of `validate:changed`, not only its exit code. The command also
+exits 0 when a check was skipped or still needs manual review.
+On a small computer, start with `npm run validate:changed -- --dry-run`. If it selects
+`test`, `test:accounts` or several files of either, do not start the full command: it runs
+those files in parallel and has no limit setting. Run each selected check alone, and the
+test files with `--test-concurrency=2`. A name that ends in `:files` is not an npm script:
+run Prettier, ESLint or the Node test runner on the listed paths. Report these as separate
+checks, not as a `validate:changed` run.
 Remove `MCP_*` variables from the shell before the account tests. Each parallel account
 test file can start its own MongoDB. On a small computer run them with
 `node --conditions=react-server --import tsx --test --test-concurrency=2 tests/accounts/*.test.ts`;
@@ -104,6 +113,21 @@ Node ignores the limit after the file names. The `case-preparation`,
 exists they fail with `ENOENT`: report missing setup, not a regression.
 Preserve proportional checks, no arbitrary retry limit and advisory quality policy
 when applying imported workflows.
+
+### Prove a change to the template
+
+Every project receives a template change through `npm run template:update`, so a check of
+this app alone is not enough. In the template:
+
+- Test shared behavior without product names or product data. Keep it working when the
+  samples are removed.
+- `npm run test:initialized-projects` creates, installs and builds two projects. No other
+  check starts it, and it needs several GB of free disk. Run it when you change project
+  creation, dependencies or the build, or list it under "Not run". It does not test the
+  upgrade of an existing project.
+- Before you change an exported function, registry, script name or setting, search the
+  derived projects that you can access for its callers. Put any action they must take in
+  the upgrade notes.
 
 ## Reusable runtime contracts
 
