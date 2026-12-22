@@ -1,4 +1,4 @@
-import { enqueueNotification } from "../notifications";
+import { enqueueNotification, resolveNotifications } from "../notifications";
 import type { Document } from "mongodb";
 import "server-only";
 
@@ -161,6 +161,17 @@ function canonical(value: Json): string {
 export function fingerprint(value: Json): string {
   return createHash("sha256").update(canonical(value)).digest("hex");
 }
+type NotifiedDecision = {
+  _id: string;
+  jobId: string;
+  nodeId: string;
+  token: string;
+};
+/** Event keys of the notifications one question can send to its owner. */
+export const decisionNotificationEvents = (decision: NotifiedDecision) => ({
+  asked: `decision:${fingerprint([decision.jobId, "decision", [decision.nodeId, decision.token]])}`,
+  fallback: `decision-fallback:${decision._id}`,
+});
 function conflict() {
   return new AppError(
     "AI_CONFLICT",
@@ -525,7 +536,12 @@ export async function persistAiEvent(
             await enqueueNotification(
               db,
               job.uid,
-              `decision:${eventId}`,
+              decisionNotificationEvents({
+                _id: fingerprint([job._id, event.nodeId, event.token]),
+                jobId: job._id,
+                nodeId: event.nodeId,
+                token: event.token,
+              }).asked,
               "run-decision",
               { runId: current.run.logicalId },
               session,
@@ -541,8 +557,8 @@ export async function persistAiEvent(
               );
           }
           if (event.type === "decision-filled") {
-            await db
-              .collection<Document & { _id: string }>("runDecisions")
+            const answered = await db
+              .collection<Document & NotifiedDecision>("runDecisions")
               .findOneAndUpdate(
                 {
                   jobId: job._id,
@@ -558,6 +574,13 @@ export async function persistAiEvent(
                   },
                 },
                 { session, sort: { createdAt: -1 } },
+              );
+            if (answered)
+              await resolveNotifications(
+                db,
+                job.uid,
+                Object.values(decisionNotificationEvents(answered)),
+                session,
               );
           }
           if (
