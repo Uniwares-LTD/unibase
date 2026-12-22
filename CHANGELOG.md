@@ -38,6 +38,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   before-release migrations where an environment has no recovery set-up and guidance on
   workflow prompts for projects that author LLM workflows.
 
+- **Agent guidance**: the repository adapter covers account tests on small computers and
+  without a `python` command, reading every page of a list, and keeping warnings, help
+  text and unsaved input when a screen is redesigned.
 - **Agent command gates**: agent clients no longer prompt for `git push`,
   `git branch -D`, `gh pr merge`, `gh pr create`, `gh pr review`, `gh pr close`, `gh pr reopen` or
   `gh project item-archive`, following the shared Handbook gate list.

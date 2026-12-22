@@ -96,6 +96,12 @@ Refresh generated inventories/assets and skill hashes only for reviewed changes.
 Use a separate read-only review of the final diff against the task contract.
 Fix actionable in-scope defects and report stale/missing evidence honestly.
 No local reviewer role is installed; delegation needs session authorization.
+Remove `MCP_*` variables from the shell before the account tests. Each parallel account
+test file can start its own MongoDB. On a small computer run them with
+`node --conditions=react-server --import tsx --test --test-concurrency=2 tests/accounts/*.test.ts`;
+Node ignores the limit after the file names. The `case-preparation`,
+`saved-artifact-template` and `story-panel` tests start `python`. Where only `python3`
+exists they fail with `ENOENT`: report missing setup, not a regression.
 Preserve proportional checks, no arbitrary retry limit and advisory quality policy
 when applying imported workflows.
 
@@ -122,6 +128,8 @@ Use the current JSON [template catalog](../src/lib/server/runs/templates/README.
 distinguishing it from historical YAML. MCP handlers remain server-only,
 permission-checked, bounded and independent of transport; service credentials
 never confer end-user ownership. Read [MCP guidance](../docs/mcp.md) for affected work.
+Code that lists records reads every page, or shows that the list is cut off. Test it
+with one record more than the limit.
 
 ## UI and browser verification
 
@@ -134,6 +142,8 @@ Reuse shadcn primitives through the CLI and semantic CSS theme variables.
 Build UI with the local `build-ui` skill. The design system owns interaction
 rules and type roles. Derived projects start from the
 [design extension guide](../docs/design-system-extension.md).
+When you redesign a screen, compare it with the old one: warnings, caveats, help text
+and unsaved input must still be there.
 
 Verify desktop and 390px public English/Arabic layouts, English/LTR admin with
 an Arabic public preference, and preference restoration when leaving admin.
