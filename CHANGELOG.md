@@ -20,6 +20,10 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Account and Preferences without a connection**: when the connection drops while
+  saving the profile or the appearance, the form stays open with what was typed and
+  shows a message beside it. Before, the page was replaced by the error screen and the
+  typed name was lost.
 - **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
   the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
   unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.
