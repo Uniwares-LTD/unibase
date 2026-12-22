@@ -507,10 +507,12 @@ export async function persistAiEvent(
                   ? [event.nodeId, event.action, event.inputs]
                   : event.nodeId,
           ]);
+          // A reconnect can repeat a question already answered: nothing to ask then.
+          let waiting = false;
           if (event.type === "decision") {
-            await db
+            const stored = await db
               .collection<Document & { _id: string }>("runDecisions")
-              .updateOne(
+              .findOneAndUpdate(
                 { _id: fingerprint([job._id, event.nodeId, event.token]) },
                 {
                   $setOnInsert: {
@@ -525,11 +527,13 @@ export async function persistAiEvent(
                     createdAt: now,
                   },
                 },
-                { upsert: true, session },
+                { upsert: true, returnDocument: "after", session },
               );
+            waiting = stored?.status === "pending";
           }
           if (
             event.type === "decision" &&
+            waiting &&
             !applicationWait &&
             (!current.run.answerer || current.run.takenOver)
           )

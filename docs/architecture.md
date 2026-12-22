@@ -793,7 +793,8 @@ category preferences, insert the unique inbox row and acknowledge the intent.
 Preferences share a write fence with materialization. All three categories default
 on. Only allowlisted template keys and bounded parameters are persisted.
 Once an answer is submitted or confirmed by the provider, the question's delivered
-notifications become read and its undelivered intents are closed. Expired questions
+notifications become read and its undelivered intents are closed. A provider replay of an answered
+question queues nothing new. Expired questions
 and answers with an unknown outcome keep theirs.
 
 Inbox queries are owned, keyset-paginated and exclude records at 90 days; TTL and

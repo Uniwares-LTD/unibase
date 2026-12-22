@@ -167,7 +167,7 @@ test("answering a question clears its notification and leaves open questions unr
   try {
     const { settings } = await readSettings(db);
     // Each run asks one question through the worker's real event path.
-    const ask = async () => {
+    const ask = async (asksPerson = true) => {
       const key = randomUUID(),
         logicalId = fingerprint([actor.uid, key]);
       await createAiJob(db, actor, key, {
@@ -204,6 +204,11 @@ test("answering a question clears its notification and leaves open questions unr
           settingsRevision: 0,
         },
       });
+      if (!asksPerson)
+        await aiJobs(db).updateOne(
+          { _id: logicalId },
+          { $set: { "run.answerer": { id: "persona" } as never } },
+        );
       const job = await claimAiJob(db, new Date());
       assert.ok(job);
       await persistAiEvent(db, job, {
@@ -295,6 +300,29 @@ test("answering a question clears its notification and leaves open questions unr
         .countDocuments({ state: "pending" }),
       0,
     );
+
+    // Answered automatically, so never asked about; then the person takes over and a
+    // reconnect repeats the answered question.
+    const automatic = await ask(false);
+    assert.deepEqual(await unreadRuns(), [open.logicalId]);
+    await persistAiEvent(db, automatic.job, {
+      type: "decision-filled",
+      nodeId: "choice",
+      action: "continue",
+      inputs: {},
+    });
+    await aiJobs(db).updateOne(
+      { _id: automatic.job._id },
+      { $set: { "run.takenOver": true } },
+    );
+    await persistAiEvent(db, automatic.job, {
+      type: "decision",
+      nodeId: "choice",
+      title: "Choose",
+      token: automatic.job._id,
+    });
+    await drain();
+    assert.deepEqual(await unreadRuns(), [open.logicalId]);
   } finally {
     await client.close();
     await repl.stop();
