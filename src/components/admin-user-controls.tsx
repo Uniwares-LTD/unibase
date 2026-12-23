@@ -205,9 +205,11 @@ export function AdminUserControls({
 }) {
   return (
     <div className="space-y-6">
-      <p className="text-sm text-muted-foreground">
-        You cannot remove your own administrator access.
-      </p>
+      {user.uid === actorUid && (
+        <p className="text-sm text-muted-foreground">
+          You cannot remove your own administrator access.
+        </p>
+      )}
       <ChangeForm kind="access" user={user} actorUid={actorUid} />
       <ChangeForm kind="profile" user={user} actorUid={actorUid} />
     </div>

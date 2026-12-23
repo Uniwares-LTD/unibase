@@ -20,6 +20,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Small wording and layout fixes**: one credit reads "1 credit", a file of a few
+  bytes reads "5 bytes", a long note title no longer pushes Delete off the screen, and
+  "You cannot remove your own administrator access." shows only on your own page.
 - **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
   the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
   unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.
