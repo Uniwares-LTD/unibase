@@ -20,6 +20,16 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Runtime packages**: Next.js 16.4.6, MongoDB driver 7.9.1, Firebase 13.5.1 and zod
+  4.6.7. The driver no longer applies its per-operation `timeoutMS`, so database time
+  limits go through the new `src/lib/server/db-time.ts`: `readLimit` for reads and
+  `writeWithin` for writes, with the previous limits. Creating a diagnostic grant keeps
+  one limit for the whole transaction, and reports an unknown outcome if it runs out.
+  Next.js no longer sends `Content-Length` on route-handler responses, so a browser
+  cannot show a download percentage.
+- **Development packages**: `mongodb-memory-server` 12.1.0, the `shadcn` CLI 4.24.1 and
+  refreshed transitive tools. `package.json` now sets the test database to MongoDB 8.2.6,
+  because version 12 changes its default.
 - **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
   the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
   unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.
@@ -238,6 +248,13 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   recommended. Documentation only.
 
 ### Upgrade notes
+
+Runtime packages: in project code that calls the MongoDB driver, replace the `timeoutMS`
+option, which now has no effect. Use `readLimit(ms)` for reads and `writeWithin(ms, …)` for
+writes from `src/lib/server/db-time.ts`, and `timeLimitReached` instead of matching the
+driver's timeout error names. Give a transaction one limit around `withTransaction`, as
+`grant-store.ts` does. Firebase 13 changes only its AI Logic API, which the template does
+not use; check project code that does. No data or configuration change.
 
 Object store (action needed before the next release of each shared environment): create a
 private bucket and a credential scoped to it; set `ASSET_S3_ENDPOINT`, `ASSET_S3_REGION` and

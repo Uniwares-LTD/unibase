@@ -10,6 +10,7 @@ import {
 } from "../../contracts/diagnostics";
 import { accountAccess, type AuditEntry } from "../store/access";
 import type { GrantRecord, GrantStore } from "./grant-store";
+import { timeLimitReached, writeWithin } from "../db-time";
 
 // Fixed, bounded cost. Stored with each verifier so later changes stay readable.
 export const KDF = { N: 32768, r: 8, p: 1, keylen: 32 } as const;
@@ -76,21 +77,23 @@ async function audit(
   grant: Pick<GrantRecord, "id" | "capabilities" | "expiresAt">,
   outcome: { uncertain?: boolean } = {},
 ) {
-  await db.collection<AuditEntry>("auditEvents").insertOne(
-    {
-      _id: randomUUID(),
-      event,
-      actorUid: issuer.uid,
-      targetUid: issuer.uid,
-      reason: `grant:${grant.id}${outcome.uncertain ? " outcome-uncertain" : ""}`,
-      timestamp: new Date(),
-      grant: {
-        id: grant.id,
-        capabilities: grant.capabilities,
-        expiresAt: new Date(grant.expiresAt),
+  await writeWithin(5000, (limit) =>
+    db.collection<AuditEntry>("auditEvents").insertOne(
+      {
+        _id: randomUUID(),
+        event,
+        actorUid: issuer.uid,
+        targetUid: issuer.uid,
+        reason: `grant:${grant.id}${outcome.uncertain ? " outcome-uncertain" : ""}`,
+        timestamp: new Date(),
+        grant: {
+          id: grant.id,
+          capabilities: grant.capabilities,
+          expiresAt: new Date(grant.expiresAt),
+        },
       },
-    },
-    { timeoutMS: 5000 },
+      limit,
+    ),
   );
 }
 
@@ -127,11 +130,13 @@ export async function createGrant(
   let created;
   try {
     created = await store.create(grant, MAX_ACTIVE_GRANTS, now());
-  } catch {
-    // The grant may or may not exist; only a confirmed removal is a failure.
+  } catch (failure) {
+    // The grant may or may not exist; only a confirmed removal is a failure. After a
+    // time limit its commit may still arrive, so finding nothing confirms nothing.
+    const late = timeLimitReached(failure);
     const withdrawn = await store
       .revoke(issuer.uid, grant.id)
-      .then(() => true)
+      .then((removed) => removed || !late)
       .catch(() => false);
     await audit(db, issuer, "diagnostic-grant-failed", grant, {
       uncertain: !withdrawn,
