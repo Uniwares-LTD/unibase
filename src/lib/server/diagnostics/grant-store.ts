@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Db } from "mongodb";
 import { windowScript } from "../rate-limit";
 import type { RedisClient } from "../redis";
+import { readLimit, writeWithin } from "../db-time";
 
 export const grantIdPattern = /^[A-Za-z0-9_-]{22}$/;
 const grantSchema = z.strictObject({
@@ -25,6 +26,8 @@ const grantSchema = z.strictObject({
   cursorKey: z.string().max(64),
 });
 export type GrantRecord = z.infer<typeof grantSchema>;
+
+const CREATE_LIMIT_MS = 5000;
 
 /** Durable grant storage plus shared, ephemeral request protection. */
 export interface GrantStore {
@@ -74,57 +77,77 @@ export function mongoGrantStore(
       // cannot race an upsert. Every issuance for this issuer writes this fence.
       const fence = `${scope}:issuer:${createHash("sha256").update(grant.issuerUid).digest("hex")}`;
       const control = db.collection<{ _id: string; tick: number }>("control");
-      await control.updateOne(
-        { _id: fence },
-        { $setOnInsert: { tick: 0 } },
-        { upsert: true, timeoutMS: 5000 },
+      await writeWithin(5000, (limit) =>
+        control.updateOne(
+          { _id: fence },
+          { $setOnInsert: { tick: 0 } },
+          { upsert: true, ...limit },
+        ),
       );
-      const session = db.client.startSession();
-      try {
-        return await session.withTransaction(
-          async () => {
-            await control.updateOne(
-              { _id: fence },
-              { $inc: { tick: 1 } },
-              { session },
-            );
-            if (await grants.findOne({ scope, id: grant.id }, { session }))
-              return "exists" as const;
-            const count = await grants.countDocuments(
-              {
-                scope,
-                issuerUid: grant.issuerUid,
-                expiresAt: { $gt: new Date(now) },
-              },
-              { session },
-            );
-            if (count >= limit) return "limit" as const;
-            await grants.insertOne(
-              {
-                ...grant,
-                _id: `${scope}:${grant.id}`,
-                scope,
-                expiresAt: new Date(grant.expiresAt),
-              },
-              { session },
-            );
-            return "created" as const;
-          },
-          {
-            readConcern: { level: "snapshot" },
-            writeConcern: { w: "majority" },
-            timeoutMS: 5000,
-          },
-        );
-      } finally {
-        await session.endSession();
-      }
+      // The driver retries a transaction for up to two minutes, so each try checks the
+      // limit before it starts, inserts and commits. Only a commit already sent when the
+      // limit runs out can still succeed; the caller must treat that as unknown.
+      const deadline = performance.now() + CREATE_LIMIT_MS;
+      const inTime = () => {
+        if (performance.now() >= deadline)
+          throw new DOMException("The write took too long.", "TimeoutError");
+      };
+      return writeWithin(CREATE_LIMIT_MS, async ({ maxTimeMS }) => {
+        const session = db.client.startSession();
+        try {
+          return await session.withTransaction(
+            async () => {
+              inTime();
+              await control.updateOne(
+                { _id: fence },
+                { $inc: { tick: 1 } },
+                { session, maxTimeMS },
+              );
+              if (
+                await grants.findOne(
+                  { scope, id: grant.id },
+                  { session, maxTimeMS },
+                )
+              )
+                return "exists" as const;
+              const count = await grants.countDocuments(
+                {
+                  scope,
+                  issuerUid: grant.issuerUid,
+                  expiresAt: { $gt: new Date(now) },
+                },
+                { session, maxTimeMS },
+              );
+              if (count >= limit) return "limit" as const;
+              inTime();
+              await grants.insertOne(
+                {
+                  ...grant,
+                  _id: `${scope}:${grant.id}`,
+                  scope,
+                  expiresAt: new Date(grant.expiresAt),
+                },
+                { session, maxTimeMS },
+              );
+              inTime();
+              return "created" as const;
+            },
+            {
+              readConcern: { level: "snapshot" },
+              writeConcern: { w: "majority" },
+              maxCommitTimeMS: maxTimeMS,
+            },
+          );
+        } finally {
+          await session.endSession();
+        }
+      });
     },
     async get(id, now) {
       if (!grantIdPattern.test(id)) return null;
       const row = await grants.findOne(
         { scope, id, expiresAt: { $gt: new Date(now) } },
-        { timeoutMS: 1500 },
+        readLimit(1500),
       );
       return row ? decode(row) : null;
     },
@@ -132,7 +155,7 @@ export function mongoGrantStore(
       const rows = await grants
         .find(
           { scope, issuerUid: uid, expiresAt: { $gt: new Date(now) } },
-          { timeoutMS: 1500 },
+          readLimit(1500),
         )
         .toArray();
       return rows.map(decode);
@@ -141,9 +164,11 @@ export function mongoGrantStore(
       if (!grantIdPattern.test(id)) return false;
       return (
         (
-          await grants.deleteOne(
-            { scope, id, issuerUid: uid },
-            { timeoutMS: 1500, writeConcern: { w: "majority" } },
+          await writeWithin(1500, (limit) =>
+            grants.deleteOne(
+              { scope, id, issuerUid: uid },
+              { ...limit, writeConcern: { w: "majority" } },
+            ),
           )
         ).deletedCount === 1
       );
