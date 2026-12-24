@@ -10,6 +10,7 @@ import {
 } from "../../contracts/diagnostics";
 import { accountAccess, type AuditEntry } from "../store/access";
 import type { GrantRecord, GrantStore } from "./grant-store";
+import { writeWithin } from "../db-time";
 
 // Fixed, bounded cost. Stored with each verifier so later changes stay readable.
 export const KDF = { N: 32768, r: 8, p: 1, keylen: 32 } as const;
@@ -76,21 +77,23 @@ async function audit(
   grant: Pick<GrantRecord, "id" | "capabilities" | "expiresAt">,
   outcome: { uncertain?: boolean } = {},
 ) {
-  await db.collection<AuditEntry>("auditEvents").insertOne(
-    {
-      _id: randomUUID(),
-      event,
-      actorUid: issuer.uid,
-      targetUid: issuer.uid,
-      reason: `grant:${grant.id}${outcome.uncertain ? " outcome-uncertain" : ""}`,
-      timestamp: new Date(),
-      grant: {
-        id: grant.id,
-        capabilities: grant.capabilities,
-        expiresAt: new Date(grant.expiresAt),
+  await writeWithin(5000, (limit) =>
+    db.collection<AuditEntry>("auditEvents").insertOne(
+      {
+        _id: randomUUID(),
+        event,
+        actorUid: issuer.uid,
+        targetUid: issuer.uid,
+        reason: `grant:${grant.id}${outcome.uncertain ? " outcome-uncertain" : ""}`,
+        timestamp: new Date(),
+        grant: {
+          id: grant.id,
+          capabilities: grant.capabilities,
+          expiresAt: new Date(grant.expiresAt),
+        },
       },
-    },
-    { timeoutMS: 5000 },
+      limit,
+    ),
   );
 }
 
