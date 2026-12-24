@@ -27,6 +27,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   one limit for the whole transaction, and reports an unknown outcome if it runs out.
   Next.js no longer sends `Content-Length` on route-handler responses, so a browser
   cannot show a download percentage.
+- **Development packages**: `mongodb-memory-server` 12.1.0, the `shadcn` CLI 4.24.1 and
+  refreshed transitive tools. `package.json` now sets the test database to MongoDB 8.2.6,
+  because version 12 changes its default.
 - **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
   the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
   unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.
