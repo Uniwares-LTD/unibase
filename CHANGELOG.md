@@ -30,6 +30,11 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 - **Development packages**: `mongodb-memory-server` 12.1.0, the `shadcn` CLI 4.24.1 and
   refreshed transitive tools. `package.json` now sets the test database to MongoDB 8.2.6,
   because version 12 changes its default.
+- **Test databases**: failed and interrupted test runs no longer fill Temp with
+  `mongo-mem-*` folders. `scripts/mongo-guard.mjs` deletes them when a run ends, ends a test
+  file that leaves its database running, and at the next start removes the folders of killed
+  runs. Add `--require ./scripts/mongo-guard.mjs` to a derived project's own commands that
+  run account tests.
 - **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
   the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
   unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.
