@@ -24,8 +24,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   4.6.7. The driver no longer applies its per-operation `timeoutMS`, so database time
   limits go through the new `src/lib/server/db-time.ts`: `readLimit` for reads and
   `writeWithin` for writes, with the previous limits. Creating a diagnostic grant keeps
-  one limit for the whole transaction. Next.js no longer sends `Content-Length` on
-  route-handler responses, so a browser cannot show a download percentage.
+  one limit for the whole transaction, and reports an unknown outcome if it runs out.
+  Next.js no longer sends `Content-Length` on route-handler responses, so a browser
+  cannot show a download percentage.
 - **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
   the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
   unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.

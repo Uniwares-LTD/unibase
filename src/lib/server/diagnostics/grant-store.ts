@@ -84,9 +84,9 @@ export function mongoGrantStore(
           { upsert: true, ...limit },
         ),
       );
-      // The driver retries a transaction for up to two minutes. A try that starts or
-      // inserts after the limit is refused, so a grant reported as failed is not
-      // created later.
+      // The driver retries a transaction for up to two minutes, so each try checks the
+      // limit before it starts, inserts and commits. Only a commit already sent when the
+      // limit runs out can still succeed; the caller must treat that as unknown.
       const deadline = performance.now() + CREATE_LIMIT_MS;
       const inTime = () => {
         if (performance.now() >= deadline)
@@ -129,6 +129,7 @@ export function mongoGrantStore(
                 },
                 { session, maxTimeMS },
               );
+              inTime();
               return "created" as const;
             },
             {
