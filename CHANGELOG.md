@@ -20,6 +20,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Answered questions leave the unread count**: when a Run question is answered, its
+  "needs your attention" notification is marked read, and one that was not delivered
+  yet no longer arrives. Other open questions stay unread.
 - **Runtime packages**: Next.js 16.4.6, MongoDB driver 7.9.1, Firebase 13.5.1 and zod
   4.6.7. The driver no longer applies its per-operation `timeoutMS`, so database time
   limits go through the new `src/lib/server/db-time.ts`: `readLimit` for reads and
