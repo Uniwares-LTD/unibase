@@ -107,7 +107,7 @@ run Prettier, ESLint or the Node test runner on the listed paths. Report these a
 checks, not as a `validate:changed` run.
 Remove `MCP_*` variables from the shell before the account tests. Each parallel account
 test file can start its own MongoDB. On a small computer run them with
-`node --conditions=react-server --import tsx --test --test-concurrency=2 tests/accounts/*.test.ts`;
+`node --conditions=react-server --require ./scripts/mongo-guard.mjs --import tsx --test --test-concurrency=2 tests/accounts/*.test.ts`;
 Node ignores the limit after the file names. The `case-preparation`,
 `saved-artifact-template` and `story-panel` tests start `python`. Where only `python3`
 exists they fail with `ENOENT`: report missing setup, not a regression.
