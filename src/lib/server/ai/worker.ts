@@ -50,6 +50,28 @@ export type AiWorkerDependencies = {
   ) => Promise<"succeeded" | "failed">;
 };
 
+/** One poll in this many still streams, in case an earlier stream missed an event. */
+const WAITING_REPLAY_POLLS = 60;
+
+/** The Run is paused on a question already recorded, and no answer is on its way. */
+async function waitsForAnswer(db: Db, job: AiJob) {
+  const open = await db
+    .collection("runDecisions")
+    .find({
+      jobId: job._id,
+      status: { $in: ["pending", "submitting", "unknown"] },
+    })
+    .project<{ status: string; applicationWait?: boolean }>({
+      status: 1,
+      applicationWait: 1,
+    })
+    .toArray();
+  return (
+    open.length > 0 &&
+    open.every((d) => d.status === "pending" && !d.applicationWait)
+  );
+}
+
 // Lease exceeds the provider's bounded 120s stream attempt. An expired worker can
 // neither publish a result nor charge credits. Recovery reads; it never replays POST.
 export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
@@ -384,12 +406,20 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
             jobId: job._id,
             status: { $in: ["unknown", "submitting"] },
           })));
+      // A stream would only repeat the Run's history and hold a worker slot.
+      // Saving an answer makes the job due at once, so polling is enough.
+      const waiting =
+        state.kind === "ok" &&
+        state.value.status === "paused" &&
+        job.attempts % WAITING_REPLAY_POLLS !== 0 &&
+        (await waitsForAnswer(db, job));
       outcome =
         job.run &&
         provider.stream &&
         state.kind === "ok" &&
         !job.cancelRequested &&
-        needsReplay
+        needsReplay &&
+        !waiting
           ? await provider.stream(job.runId, providerUser(job.uid), observe)
           : state;
       // Historical replay snapshots cannot replace confirmed termination.
