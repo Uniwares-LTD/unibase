@@ -854,6 +854,7 @@ test("Runs: frozen policies, normalized decisions, media ownership and linked re
       "a paused Run waiting for its recorded question is polled without a live stream",
       async () => {
         const pending = { status: "pending" };
+        const minutes = (n: number) => new Date(Date.now() + n * 60_000);
         const cases = [
           { name: "question", decisions: [pending], streams: 0 },
           { name: "unrecorded", decisions: [], streams: 1 },
@@ -875,6 +876,39 @@ test("Runs: frozen policies, normalized decisions, media ownership and linked re
           {
             name: "internal",
             decisions: [{ ...pending, applicationWait: true }],
+            streams: 1,
+          },
+          // Another branch may ask again right after its answer.
+          {
+            name: "sibling",
+            decisions: [
+              pending,
+              { status: "submitted", updatedAt: minutes(-1) },
+            ],
+            streams: 1,
+          },
+          {
+            name: "settled",
+            decisions: [
+              pending,
+              { status: "submitted", updatedAt: minutes(-10) },
+            ],
+            streams: 0,
+          },
+          {
+            name: "expired",
+            decisions: [
+              {
+                ...pending,
+                form: { expiration_time: minutes(-1).getTime() / 1000 },
+              },
+            ],
+            streams: 1,
+          },
+          {
+            name: "resumed",
+            decisions: [pending],
+            saved: "running" as const,
             streams: 1,
           },
           // A missed event cannot hide a newer question for good.
@@ -910,7 +944,7 @@ test("Runs: frozen policies, normalized decisions, media ownership and linked re
             { _id: saved._id },
             {
               $set: {
-                status: "paused",
+                status: item.saved ?? "paused",
                 runId: providerId,
                 attempts: item.attempts ?? 0,
               },

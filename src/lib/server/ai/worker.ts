@@ -52,23 +52,46 @@ export type AiWorkerDependencies = {
 
 /** One poll in this many still streams, in case an earlier stream missed an event. */
 const WAITING_REPLAY_POLLS = 60;
+/** After an answer, a resumed branch may ask again before the next poll sees it run. */
+const ANSWER_SETTLE_MS = 120_000;
 
-/** The Run is paused on a question already recorded, and no answer is on its way. */
-async function waitsForAnswer(db: Db, job: AiJob) {
-  const open = await db
-    .collection("runDecisions")
+/** The Run was already paused, its question is recorded and nothing can have moved it. */
+async function waitsForAnswer(db: Db, job: AiJob, now: Date) {
+  // A Run last seen running may have asked something no stream has recorded yet.
+  if (job.status !== "paused") return false;
+  const settle = Math.max(
+    ANSWER_SETTLE_MS,
+    (job.run?.pollSeconds ?? 5) * 2 * 1000,
+  );
+  const decisions = await db
+    .collection<import("../runs/service").Decision>("runDecisions")
     .find({
       jobId: job._id,
-      status: { $in: ["pending", "submitting", "unknown"] },
+      $or: [
+        { status: { $in: ["pending", "submitting", "unknown"] } },
+        {
+          status: "submitted",
+          updatedAt: { $gt: new Date(now.getTime() - settle) },
+        },
+      ],
     })
-    .project<{ status: string; applicationWait?: boolean }>({
-      status: 1,
-      applicationWait: 1,
-    })
+    .project<{
+      status: string;
+      applicationWait?: boolean;
+      form?: { expiration_time?: number | null };
+    }>({ status: 1, applicationWait: 1, "form.expiration_time": 1 })
     .toArray();
   return (
-    open.length > 0 &&
-    open.every((d) => d.status === "pending" && !d.applicationWait)
+    decisions.length > 0 &&
+    decisions.every(
+      (d) =>
+        d.status === "pending" &&
+        !d.applicationWait &&
+        !(
+          d.form?.expiration_time &&
+          d.form.expiration_time * 1000 <= now.getTime()
+        ),
+    )
   );
 }
 
@@ -412,7 +435,7 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
         state.kind === "ok" &&
         state.value.status === "paused" &&
         job.attempts % WAITING_REPLAY_POLLS !== 0 &&
-        (await waitsForAnswer(db, job));
+        (await waitsForAnswer(db, job, now()));
       outcome =
         job.run &&
         provider.stream &&

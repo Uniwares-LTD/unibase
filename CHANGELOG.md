@@ -25,8 +25,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   yet no longer arrives. Other open questions stay unread.
 - **Runs waiting for an answer**: the AI worker no longer opens a live stream on every poll
   of a paused Run whose question is already recorded. Each stream repeated the Run's
-  history and held a worker slot. An answer still resumes the Run at once, and one poll in
-  60 still streams as a safety check.
+  history and held a worker slot. An answer still makes the Run due at once. The worker
+  still streams for two minutes after an answer, once a question's known expiry has passed,
+  and on one poll in 60 as a safety check.
 - **Runtime packages**: Next.js 16.4.6, MongoDB driver 7.9.1, Firebase 13.5.1 and zod
   4.6.7. The driver no longer applies its per-operation `timeoutMS`, so database time
   limits go through the new `src/lib/server/db-time.ts`: `readLimit` for reads and
