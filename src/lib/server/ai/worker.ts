@@ -58,11 +58,9 @@ const ANSWER_SETTLE_MS = 120_000;
 /** The Run was already paused, its question is recorded and nothing can have moved it. */
 async function waitsForAnswer(db: Db, job: AiJob, now: Date) {
   // A Run last seen running may have asked something no stream has recorded yet.
-  if (!job.run || job.status !== "paused") return false;
-  const settle = Math.max(
-    ANSWER_SETTLE_MS,
-    (job.run?.pollSeconds ?? 5) * 2 * 1000,
-  );
+  // A failed attempt keeps the paused status, though the Run may have moved on.
+  if (!job.run || job.status !== "paused" || job.failure || job.failureDetail)
+    return false;
   const decisions = await db
     .collection<import("../runs/service").Decision>("runDecisions")
     .find({
@@ -74,7 +72,7 @@ async function waitsForAnswer(db: Db, job: AiJob, now: Date) {
         { status: { $in: ["pending", "submitting", "unknown"] } },
         {
           status: "submitted",
-          updatedAt: { $gt: new Date(now.getTime() - settle) },
+          updatedAt: { $gt: new Date(now.getTime() - ANSWER_SETTLE_MS) },
         },
       ],
     })
@@ -106,6 +104,7 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
   if (!job) return false;
   const observe = (event: import("./types").ProviderEvent) =>
     persistAiEvent(db, job!, event, now(), deps.observeNode);
+  let streamed = false;
   async function defer(failure: string, review = false, delay?: number) {
     const current = now();
     const needsReview = review || current >= job!.reviewAfter;
@@ -139,14 +138,22 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
   }
   async function finish(execution: ProviderExecution) {
     if (["running", "paused"].includes(execution.status)) {
+      // A stream that reached the pause made up for the failed attempt.
+      const recovered =
+        streamed &&
+        execution.status === "paused" &&
+        !!(job!.failure || job!.failureDetail);
       job = await patchAiJob(
         db,
         job!,
         {
           status: execution.status as "running" | "paused",
           execution,
+          ...(recovered ? { failure: null } : {}),
         },
         now(),
+        undefined,
+        recovered ? ["failureDetail"] : [],
       );
       let eligibleAt: Date | void = undefined;
       if (
@@ -215,6 +222,7 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
         deps.materialize
           ? (session) => deps.materialize!(job!, execution, session)
           : undefined,
+        { clearFailure: true },
       );
       return;
     }
@@ -251,6 +259,7 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
         deps.materialize
           ? (session) => deps.materialize!(job!, execution, session)
           : undefined,
+        { clearFailure: true },
       );
     } else
       await settleAiJob(
@@ -439,15 +448,22 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
         state.value.status === "paused" &&
         job.attempts % WAITING_REPLAY_POLLS !== 0 &&
         (await waitsForAnswer(db, job, now()));
-      outcome =
+      outcome = state;
+      if (
         job.run &&
         provider.stream &&
         state.kind === "ok" &&
         !job.cancelRequested &&
         needsReplay &&
         !waiting
-          ? await provider.stream(job.runId, providerUser(job.uid), observe)
-          : state;
+      ) {
+        streamed = true;
+        outcome = await provider.stream(
+          job.runId,
+          providerUser(job.uid),
+          observe,
+        );
+      }
       // Historical replay snapshots cannot replace confirmed termination.
       if (terminal) outcome = state;
     } else {
@@ -571,6 +587,18 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
     } else {
       // Keep the original lease on DB failures. The next worker must recover from
       // persisted dispatch intent; a caught exception never authorizes re-dispatch.
+      // The attempt is marked, so a paused Run is streamed again, not only polled.
+      await patchAiJob(
+        db,
+        job,
+        {
+          failureDetail: {
+            reason: error instanceof AppError ? error.code : "attempt-failed",
+            at: now(),
+          },
+        },
+        now(),
+      ).catch(() => undefined);
       throw error;
     }
   }

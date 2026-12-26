@@ -911,6 +911,14 @@ test("Runs: frozen policies, normalized decisions, media ownership and linked re
             saved: "running" as const,
             streams: 1,
           },
+          // The failed attempt may have seen the Run move on.
+          {
+            name: "failed",
+            decisions: [pending],
+            failure: "timeout",
+            streams: 1,
+          },
+          { name: "threw", decisions: [pending], throws: true, streams: 2 },
           // A missed event cannot hide a newer question for good.
           { name: "periodic", decisions: [pending], attempts: 59, streams: 1 },
           {
@@ -947,6 +955,7 @@ test("Runs: frozen policies, normalized decisions, media ownership and linked re
                 status: item.saved ?? "paused",
                 runId: providerId,
                 attempts: item.attempts ?? 0,
+                failure: item.failure ?? null,
               },
             },
           );
@@ -976,31 +985,64 @@ test("Runs: frozen policies, normalized decisions, media ownership and linked re
             },
           };
           let streams = 0;
-          await processOneAiJob(fixture, {
-            now: () => clock,
-            authorize: async () => true,
-            validateOutput: () => true,
-            provider: () => ({
-              start: async () => {
-                throw new Error("Must not generate again");
-              },
-              stop: async () => ({ kind: "ok", value: undefined }),
-              retrieve: async () => ({ kind: "ok", value }),
-              stream: async () => {
-                streams++;
-                return { kind: "ok", value };
-              },
-            }),
-          });
+          let failing = !!item.throws;
+          let time = clock;
+          const attempt = () =>
+            processOneAiJob(fixture, {
+              now: () => time,
+              authorize: async () => true,
+              validateOutput: () => true,
+              provider: () => ({
+                start: async () => {
+                  throw new Error("Must not generate again");
+                },
+                stop: async () => ({ kind: "ok", value: undefined }),
+                retrieve: async () => ({ kind: "ok", value }),
+                stream: async () => {
+                  streams++;
+                  if (failing) throw new Error("write failed");
+                  return { kind: "ok", value };
+                },
+              }),
+            });
+          if (item.throws) {
+            // Only a stream can throw here, so this attempt must open one.
+            await aiJobs(fixture).updateOne(
+              { _id: saved._id },
+              { $set: { attempts: 59 } },
+            );
+            await assert.rejects(attempt(), /write failed/);
+            failing = false;
+            time = new Date(clock.getTime() + 181_000);
+          }
+          await attempt();
           assert.equal(streams, item.streams, item.name);
           const after = (await aiJobs(fixture).findOne({ _id: saved._id }))!;
           assert.equal(after.status, status, item.name);
           assert.equal(after.lease, null, item.name);
+          assert.equal(after.failure, null, item.name);
+          assert.equal(after.failureDetail, undefined, item.name);
           assert.equal(
             after.nextAttemptAt.getTime(),
-            clock.getTime() + settings.runs.pollSeconds * 1000,
+            time.getTime() + settings.runs.pollSeconds * 1000,
             item.name,
           );
+          if (!item.throws) continue;
+          // A job that succeeds keeps no reason from an earlier attempt.
+          await aiJobs(fixture).updateOne(
+            { _id: saved._id },
+            {
+              $set: {
+                failureDetail: { reason: "attempt-failed", at: time },
+                nextAttemptAt: time,
+              },
+            },
+          );
+          value.status = "succeeded";
+          await attempt();
+          const ended = (await aiJobs(fixture).findOne({ _id: saved._id }))!;
+          assert.equal(ended.status, "succeeded");
+          assert.equal(ended.failureDetail, undefined);
         }
       },
     );
