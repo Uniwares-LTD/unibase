@@ -20,6 +20,10 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Account and Preferences without a connection**: when the connection drops while
+  saving the profile or the appearance, the form stays open with what was typed and
+  shows a message beside it. Before, the page was replaced by the error screen and the
+  typed name was lost.
 - **Answered questions leave the unread count**: when a Run question is answered, its
   "needs your attention" notification is marked read, and one that was not delivered
   yet no longer arrives. Other open questions stay unread.

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useActionState, useRef, useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
 import { saveAppearance } from "@/app/account/actions";
+import { formSave } from "@/lib/client/form-save";
 import type { Profile } from "@/lib/contracts/profile";
 import { SubmitButton } from "./page-patterns";
 import { TransientNotice } from "./transient-notice";
@@ -48,7 +49,10 @@ export function AppearanceForm({ profile }: { profile: Profile }) {
 
   const [state, action, pending] = useActionState(
     async (previous: { message: string; saved: boolean }, form: FormData) => {
-      const result = await saveAppearance(profile.uid, previous, form);
+      const result = await formSave(
+        () => saveAppearance(profile.uid, previous, form),
+        translate("m0800466e3730"),
+      );
       if (result.saved) setBaseline(undefined);
       return result;
     },

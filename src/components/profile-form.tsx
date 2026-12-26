@@ -7,6 +7,7 @@ import { toast } from "./toast";
 import { useLeaveGuard } from "./leave-guard";
 import { useActionState, useRef, useState } from "react";
 import { saveProfile } from "@/app/account/actions";
+import { formSave } from "@/lib/client/form-save";
 import type { Profile } from "@/lib/contracts/profile";
 import { Field, FieldLabel, FieldTitle } from "./ui/field";
 import { Input } from "./ui/input";
@@ -16,7 +17,10 @@ export function ProfileForm({ profile }: { profile: Profile }) {
 
   const [state, action, pending] = useActionState(
     async (previous: { message: string; saved: boolean }, form: FormData) => {
-      const result = await saveProfile(profile.uid, previous, form);
+      const result = await formSave(
+        () => saveProfile(profile.uid, previous, form),
+        translate("m0800466e3730"),
+      );
       if (result.saved) toast.confirm(result.message);
       return result;
     },
