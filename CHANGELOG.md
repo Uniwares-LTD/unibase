@@ -22,6 +22,13 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 - **Database traffic**: the app compresses what it exchanges with MongoDB (zlib, built into
   Node.js and the server). Projects need no action.
+- **Small wording and layout fixes**: one credit reads "1 credit", a file of a few
+  bytes reads "5 bytes", a long note title no longer pushes Delete off the screen, and
+  "You cannot remove your own administrator access." shows only on your own page.
+- **Account and Preferences without a connection**: when the connection drops while
+  saving the profile or the appearance, the form stays open with what was typed and
+  shows a message beside it. Before, the page was replaced by the error screen and the
+  typed name was lost.
 - **Answered questions leave the unread count**: when a Run question is answered, its
   "needs your attention" notification is marked read, and one that was not delivered
   yet no longer arrives. Other open questions stay unread.

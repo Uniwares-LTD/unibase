@@ -14,7 +14,8 @@ export function useBytes() {
     return format.number(value, {
       style: "unit",
       unit: byteUnits[unit],
-      unitDisplay: "short",
+      // The short form of a byte is not a plural: "5 byte".
+      unitDisplay: unit ? "short" : "long",
       maximumFractionDigits: unit ? 1 : 0,
     });
   };

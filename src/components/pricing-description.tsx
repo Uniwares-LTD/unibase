@@ -1,10 +1,9 @@
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import type { AiPricing } from "@/lib/config/ai-pricing";
 export function PricingDescription({ pricing }: { pricing: AiPricing }) {
-  const t = useTranslations("pricing"),
-    format = useFormatter();
+  const t = useTranslations("pricing");
   if (pricing.mode === "fixed")
-    return <>{t("fixed", { amount: format.number(pricing.credits) })}</>;
+    return <>{t("fixed", { amount: pricing.credits })}</>;
   const rule = pricing.mode === "hybrid" ? pricing.usage : pricing;
   const usage =
     rule.mode === "provider-cost"
@@ -18,12 +17,12 @@ export function PricingDescription({ pricing }: { pricing: AiPricing }) {
             input: rule.rate.inputCreditsPerMillion,
             output: rule.rate.outputCreditsPerMillion,
           });
-  const max = format.number(pricing.maxCredits);
+  const max = pricing.maxCredits;
   return (
     <>
       {pricing.mode === "hybrid"
         ? t("hybridSummary", {
-            base: format.number(pricing.baseCredits),
+            base: pricing.baseCredits,
             usage,
             max,
           })

@@ -115,7 +115,9 @@ export function NotesPanel({ initial }: { initial: Note[] }) {
               <li key={note.id}>
                 <Card className="shadow-none">
                   <CardHeader className="flex flex-row items-start justify-between gap-4">
-                    <CardTitle className="break-words">{note.title}</CardTitle>
+                    <CardTitle className="min-w-0 [overflow-wrap:anywhere]">
+                      {note.title}
+                    </CardTitle>
                     <Button
                       variant="outline"
                       size="sm"
