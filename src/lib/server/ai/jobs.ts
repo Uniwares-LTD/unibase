@@ -412,10 +412,16 @@ export async function patchAiJob(
   >,
   now = new Date(),
   session?: ClientSession,
+  unset: readonly ("failure" | "failureDetail")[] = [],
 ) {
   const result = await aiJobs(db).findOneAndUpdate(
     fence(job, now),
-    { $set: { ...patch, updatedAt: now } },
+    {
+      $set: { ...patch, updatedAt: now },
+      ...(unset.length
+        ? { $unset: Object.fromEntries(unset.map((key) => [key, ""])) }
+        : {}),
+    },
     { returnDocument: "after", session },
   );
   if (!result) throw conflict();
@@ -712,6 +718,9 @@ export async function settleAiJob(
   status: "succeeded" | "failed" | "cancelled",
   now = new Date(),
   onSettle?: (session: ClientSession) => Promise<void>,
+  // The worker's own success drops the reason an earlier attempt left; an
+  // administrator's accept keeps it.
+  options: { clearFailure?: boolean } = {},
 ) {
   const saved = await aiJobs(db).findOne({ _id: job._id, uid: job.uid });
   if (!saved) throw conflict();
@@ -871,6 +880,7 @@ export async function settleAiJob(
       },
       now,
       session,
+      status === "succeeded" && options.clearFailure ? ["failureDetail"] : [],
     );
   };
   if (job.reservationId) {

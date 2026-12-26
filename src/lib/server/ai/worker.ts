@@ -50,6 +50,52 @@ export type AiWorkerDependencies = {
   ) => Promise<"succeeded" | "failed">;
 };
 
+/** One poll in this many still streams, in case an earlier stream missed an event. */
+const WAITING_REPLAY_POLLS = 60;
+/** After an answer, a resumed branch may ask again before the next poll sees it run. */
+const ANSWER_SETTLE_MS = 120_000;
+
+/** The Run was already paused, its question is recorded and nothing can have moved it. */
+async function waitsForAnswer(db: Db, job: AiJob, now: Date) {
+  // A Run last seen running may have asked something no stream has recorded yet.
+  // A failed attempt keeps the paused status, though the Run may have moved on.
+  if (!job.run || job.status !== "paused" || job.failure || job.failureDetail)
+    return false;
+  const decisions = await db
+    .collection<import("../runs/service").Decision>("runDecisions")
+    .find({
+      // The owner and logical Run select the collection's index.
+      uid: job.uid,
+      logicalId: job.run.logicalId,
+      jobId: job._id,
+      $or: [
+        { status: { $in: ["pending", "submitting", "unknown"] } },
+        {
+          status: "submitted",
+          updatedAt: { $gt: new Date(now.getTime() - ANSWER_SETTLE_MS) },
+        },
+      ],
+    })
+    .project<{
+      status: string;
+      applicationWait?: boolean;
+      form?: { expiration_time?: number | null };
+    }>({ status: 1, applicationWait: 1, "form.expiration_time": 1 })
+    .toArray();
+  return (
+    decisions.length > 0 &&
+    decisions.every(
+      (d) =>
+        d.status === "pending" &&
+        !d.applicationWait &&
+        !(
+          d.form?.expiration_time &&
+          d.form.expiration_time * 1000 <= now.getTime()
+        ),
+    )
+  );
+}
+
 // Lease exceeds the provider's bounded 120s stream attempt. An expired worker can
 // neither publish a result nor charge credits. Recovery reads; it never replays POST.
 export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
@@ -58,6 +104,7 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
   if (!job) return false;
   const observe = (event: import("./types").ProviderEvent) =>
     persistAiEvent(db, job!, event, now(), deps.observeNode);
+  let streamed = false;
   async function defer(failure: string, review = false, delay?: number) {
     const current = now();
     const needsReview = review || current >= job!.reviewAfter;
@@ -91,14 +138,22 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
   }
   async function finish(execution: ProviderExecution) {
     if (["running", "paused"].includes(execution.status)) {
+      // A stream that reached the pause made up for the failed attempt.
+      const recovered =
+        streamed &&
+        execution.status === "paused" &&
+        !!(job!.failure || job!.failureDetail);
       job = await patchAiJob(
         db,
         job!,
         {
           status: execution.status as "running" | "paused",
           execution,
+          ...(recovered ? { failure: null } : {}),
         },
         now(),
+        undefined,
+        recovered ? ["failureDetail"] : [],
       );
       let eligibleAt: Date | void = undefined;
       if (
@@ -167,6 +222,7 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
         deps.materialize
           ? (session) => deps.materialize!(job!, execution, session)
           : undefined,
+        { clearFailure: true },
       );
       return;
     }
@@ -203,6 +259,7 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
         deps.materialize
           ? (session) => deps.materialize!(job!, execution, session)
           : undefined,
+        { clearFailure: true },
       );
     } else
       await settleAiJob(
@@ -384,14 +441,29 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
             jobId: job._id,
             status: { $in: ["unknown", "submitting"] },
           })));
-      outcome =
+      // A stream would only repeat the Run's history and hold a worker slot.
+      // Saving an answer makes the job due at once, so polling is enough.
+      const waiting =
+        state.kind === "ok" &&
+        state.value.status === "paused" &&
+        job.attempts % WAITING_REPLAY_POLLS !== 0 &&
+        (await waitsForAnswer(db, job, now()));
+      outcome = state;
+      if (
         job.run &&
         provider.stream &&
         state.kind === "ok" &&
         !job.cancelRequested &&
-        needsReplay
-          ? await provider.stream(job.runId, providerUser(job.uid), observe)
-          : state;
+        needsReplay &&
+        !waiting
+      ) {
+        streamed = true;
+        outcome = await provider.stream(
+          job.runId,
+          providerUser(job.uid),
+          observe,
+        );
+      }
       // Historical replay snapshots cannot replace confirmed termination.
       if (terminal) outcome = state;
     } else {
@@ -515,6 +587,18 @@ export async function processOneAiJob(db: Db, deps: AiWorkerDependencies) {
     } else {
       // Keep the original lease on DB failures. The next worker must recover from
       // persisted dispatch intent; a caught exception never authorizes re-dispatch.
+      // The attempt is marked, so a paused Run is streamed again, not only polled.
+      await patchAiJob(
+        db,
+        job,
+        {
+          failureDetail: {
+            reason: error instanceof AppError ? error.code : "attempt-failed",
+            at: now(),
+          },
+        },
+        now(),
+      ).catch(() => undefined);
       throw error;
     }
   }
