@@ -443,7 +443,7 @@
     "mca000000000d": "Loading payment options...",
     "mca000000000e": "Google Play is unavailable. Reopen the installed app to retry.",
     "mca000000000f": "Next page",
-    "mca0000000010": "{credits} credits",
+    "mca0000000010": "{credits, plural, one {# credit} other {# credits}}",
     "mca0000000011": "Monthly - credits expire after 90 days",
     "mca0000000012": "One-time - credits do not expire",
     "mca0000000013": "Select the new plan, then prepare the change. It takes effect at renewal without proration.",
@@ -538,7 +538,7 @@
     "followStyle": "Follow the application's {style} style.",
     "diagnosticCount": "{count} of up to 100 events collected.",
     "settlementPending": "Credit settlement pending",
-    "settled": "{count} credits settled",
+    "settled": "{count, plural, one {# credit} other {# credits}} settled",
     "unknown": "Unknown"
   },
   "notifications": {
@@ -560,12 +560,12 @@
     "quota": "Your file storage limit has been reached."
   },
   "pricing": {
-    "fixed": "{amount} credits per successful attempt",
-    "provider": "{amount} credits per {currency} of reported cost",
-    "total": "{amount} credits per million total tokens",
+    "fixed": "{amount, plural, one {# credit} other {# credits}} per successful attempt",
+    "provider": "{amount, select, 1 {1 credit} other {{amount} credits}} per {currency} of reported cost",
+    "total": "{amount, select, 1 {1 credit} other {{amount} credits}} per million total tokens",
     "split": "{input} / {output} credits per million input / output tokens",
-    "summary": "{usage}. Rounded up once; maximum {max} credits.",
-    "hybridSummary": "{base} base credits + {usage}. Rounded up once; maximum {max} credits."
+    "summary": "{usage}. Rounded up once; maximum {max, plural, one {# credit} other {# credits}}.",
+    "hybridSummary": "{base, plural, one {# base credit} other {# base credits}} + {usage}. Rounded up once; maximum {max, plural, one {# credit} other {# credits}}."
   },
   "actions": {
     "mc1632eafd446": "Profile saved.",
