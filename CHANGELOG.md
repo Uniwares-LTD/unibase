@@ -30,6 +30,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   one limit for the whole transaction, and reports an unknown outcome if it runs out.
   Next.js no longer sends `Content-Length` on route-handler responses, so a browser
   cannot show a download percentage.
+- **Node.js 24.24.0**: the app image, workers, CI and local pins move from 24.16.0 and pick
+  up the security releases in between. `engines` still accepts 24.x.
 - **Development packages**: `mongodb-memory-server` 12.1.0, the `shadcn` CLI 4.24.1 and
   refreshed transitive tools. `package.json` now sets the test database to MongoDB 8.2.6,
   because version 12 changes its default.
