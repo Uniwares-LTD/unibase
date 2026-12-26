@@ -23,6 +23,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 - **Small wording and layout fixes**: one credit reads "1 credit", a file of a few
   bytes reads "5 bytes", a long note title no longer pushes Delete off the screen, and
   "You cannot remove your own administrator access." shows only on your own page.
+- **Answered questions leave the unread count**: when a Run question is answered, its
+  "needs your attention" notification is marked read, and one that was not delivered
+  yet no longer arrives. Other open questions stay unread.
 - **Runtime packages**: Next.js 16.4.6, MongoDB driver 7.9.1, Firebase 13.5.1 and zod
   4.6.7. The driver no longer applies its per-operation `timeoutMS`, so database time
   limits go through the new `src/lib/server/db-time.ts`: `readLimit` for reads and
@@ -30,6 +33,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   one limit for the whole transaction, and reports an unknown outcome if it runs out.
   Next.js no longer sends `Content-Length` on route-handler responses, so a browser
   cannot show a download percentage.
+- **Node.js 24.24.0**: the app image, workers, CI and local pins move from 24.16.0 and pick
+  up the security releases in between. `engines` still accepts 24.x.
 - **Development packages**: `mongodb-memory-server` 12.1.0, the `shadcn` CLI 4.24.1 and
   refreshed transitive tools. `package.json` now sets the test database to MongoDB 8.2.6,
   because version 12 changes its default.
@@ -38,6 +43,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   file that leaves its database running, and at the next start removes the folders of killed
   runs. Add `--require ./scripts/mongo-guard.mjs` to a derived project's own commands that
   run account tests.
+- **Notes sample test**: the ownership test no longer fails now and then on a busy
+  computer. Each forbidden attempt starts inside its own assertion.
 - **Object store outside local work** ([ADR 0001](docs/decisions/0001-binary-data-in-object-storage.md)):
   the app, the payment worker and the AI worker refuse the MongoDB byte store (set or
   unset) unless `APP_ENV` is local or unset, naming `ASSET_STORE=s3` and never a value.
@@ -56,6 +63,11 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   before-release migrations where an environment has no recovery set-up and guidance on
   workflow prompts for projects that author LLM workflows.
 
+- **Agent guidance**: the repository adapter covers account tests on small computers and
+  without a `python` command, reading every page of a list, and keeping warnings, help
+  text and unsaved input when a screen is redesigned. It also explains how to read a
+  `validate:changed` result, how to run it on a small computer and how to prove a change
+  to the template.
 - **Agent command gates**: agent clients no longer prompt for `git push`,
   `git branch -D`, `gh pr merge`, `gh pr create`, `gh pr review`, `gh pr close`, `gh pr reopen` or
   `gh project item-archive`, following the shared Handbook gate list.
