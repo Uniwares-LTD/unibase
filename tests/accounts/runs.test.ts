@@ -951,11 +951,14 @@ test("Runs: frozen policies, normalized decisions, media ownership and linked re
             },
           );
           if (item.decisions.length)
-            await fixture
-              .collection("runDecisions")
-              .insertMany(
-                item.decisions.map((d) => ({ ...d, jobId: saved._id })),
-              );
+            await fixture.collection("runDecisions").insertMany(
+              item.decisions.map((d) => ({
+                ...d,
+                uid,
+                logicalId: fingerprint(uid),
+                jobId: saved._id,
+              })),
+            );
           const status = item.provider ?? ("paused" as const);
           const value: ProviderExecution = {
             runId: providerId,

@@ -58,7 +58,7 @@ const ANSWER_SETTLE_MS = 120_000;
 /** The Run was already paused, its question is recorded and nothing can have moved it. */
 async function waitsForAnswer(db: Db, job: AiJob, now: Date) {
   // A Run last seen running may have asked something no stream has recorded yet.
-  if (job.status !== "paused") return false;
+  if (!job.run || job.status !== "paused") return false;
   const settle = Math.max(
     ANSWER_SETTLE_MS,
     (job.run?.pollSeconds ?? 5) * 2 * 1000,
@@ -66,6 +66,9 @@ async function waitsForAnswer(db: Db, job: AiJob, now: Date) {
   const decisions = await db
     .collection<import("../runs/service").Decision>("runDecisions")
     .find({
+      // The owner and logical Run select the collection's index.
+      uid: job.uid,
+      logicalId: job.run.logicalId,
       jobId: job._id,
       $or: [
         { status: { $in: ["pending", "submitting", "unknown"] } },
