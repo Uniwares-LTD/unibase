@@ -14,6 +14,9 @@ export function database() {
         maxPoolSize: 10,
         serverSelectionTimeoutMS: 5000,
         connectTimeoutMS: 5000,
+        // Records are repetitive JSON-like data: fewer bytes per reply on a hosted database.
+        // A server without zlib keeps the plain protocol.
+        compressors: ["zlib"],
       }),
     };
   }

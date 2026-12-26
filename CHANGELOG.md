@@ -20,6 +20,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Database traffic**: the app compresses what it exchanges with MongoDB (zlib, built into
+  Node.js and the server). Projects need no action.
 - **Answered questions leave the unread count**: when a Run question is answered, its
   "needs your attention" notification is marked read, and one that was not delivered
   yet no longer arrives. Other open questions stay unread.
