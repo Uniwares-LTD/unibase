@@ -20,6 +20,8 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
 
 ### Changes
 
+- **Database traffic**: the app compresses what it exchanges with MongoDB (zlib, built into
+  Node.js and the server). Projects need no action.
 - **Small wording and layout fixes**: one credit reads "1 credit", a file of a few
   bytes reads "5 bytes", a long note title no longer pushes Delete off the screen, and
   "You cannot remove your own administrator access." shows only on your own page.
