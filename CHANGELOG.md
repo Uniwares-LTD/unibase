@@ -77,6 +77,9 @@ release needs no action. Keep unreleased work under `## Unreleased` until releas
   text and unsaved input when a screen is redesigned. It also explains how to read a
   `validate:changed` result, how to run it on a small computer and how to prove a change
   to the template.
+- **Shared agent rules at session start**: Claude Code sessions read the current rules
+  from the Handbook when they start, so a rule change no longer needs an update here.
+  `AGENTS.md` keeps a short fallback for other clients.
 - **Agent command gates**: agent clients no longer prompt for `git push`,
   `git branch -D`, `gh pr merge`, `gh pr create`, `gh pr review`, `gh pr close`, `gh pr reopen` or
   `gh project item-archive`, following the shared Handbook gate list.
