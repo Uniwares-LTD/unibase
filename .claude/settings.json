@@ -105,10 +105,7 @@
           {
             "type": "command",
             "command": "node",
-            "args": [
-              "${CLAUDE_PROJECT_DIR}/scripts/handbook.mjs",
-              "contract"
-            ],
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/handbook.mjs", "contract"],
             "timeout": 10
           }
         ]
